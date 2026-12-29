@@ -2,7 +2,7 @@
 
 PaperTrail helps document-service staff decide what to work on today. Staff can see service deadlines, prioritize ten open orders and change stages with an audit trail. Customers get a separate status lookup without staff notes or internal risk scores.
 
-[Watch the captioned walkthrough](PaperTrail-demo.mp4) (3 minutes 20 seconds). The video uses screenshots from an isolated Chrome run. The transaction walkthrough starts at 2:50.
+[Watch the captioned walkthrough](PaperTrail-demo.mp4) (3 minutes 20 seconds). It is a silent, captioned slideshow of screenshots from an isolated Chrome run, with code slides near the end. It predates the latest tests and fixes, so the test counts on its final slide are out of date.
 
 ## Run locally
 
@@ -80,7 +80,7 @@ Setup creates `backend/.env` from [the example](backend/.env.example). Restart t
 | JWT_SECRET | Randomly generated on first setup. Keep private. |
 | ACCESS_SECONDS | Defaults to 900 seconds. |
 
-Passwords use bcrypt at cost 12. The final implementation plan specifies a JWT access token and a random opaque refresh token. Only the refresh digest is stored server-side. A seven-day HttpOnly, SameSite=Strict cookie is scoped to /api/auth. Secure is off for local HTTP and enabled for HTTPS. Authentication POSTs require JSON and the configured Origin. Login and tracking each have an independent limit of 30 requests per IP per minute. Rotating a refresh token consumes its predecessor transactionally. Replay revokes the family. Logout clears the browser session and revokes the family. An issued access JWT may remain valid until expiry. Protected requests recheck activation and role against SQLite. Role or activation changes revoke refresh sessions.
+Passwords use bcrypt at cost 12. The final implementation plan specifies a JWT access token and a random opaque refresh token. Only the refresh digest is stored server-side. A seven-day HttpOnly, SameSite=Strict cookie is scoped to /api/auth. Secure is off for local HTTP and enabled for HTTPS. Authentication POSTs require JSON and the configured Origin. Login and tracking each have an independent limit of 30 requests per IP per minute. Rotating a refresh token consumes its predecessor transactionally. Replay revokes the family. Logout clears the browser session and revokes the family. Each access JWT names its refresh session family, and every protected request checks that the family is still live and the account active, so logout and role changes apply immediately. Unknown emails still cost one bcrypt comparison. Role or activation changes revoke refresh sessions.
 
 ## REST API
 
@@ -101,14 +101,14 @@ All paths below start with `/api`. Send JSON and a bearer access token for prote
 | PATCH /admin/users/:id | Admin only. Send role or active. Self-lockout and removing the last active admin are blocked. |
 | GET /admin/quarantine | Admin only. Source, row, reference, reason and timestamp. Raw payloads stay out of the response. |
 
-Errors contain statusCode and message. Common statuses are 400 for invalid input, 401 for invalid credentials or sessions, 403 for denied actions, 404 for missing records or a mismatched tracking pair, 409 for conflicts, 429 for throttling and 503 for unexpected service failures.
+Errors contain statusCode and message. Common statuses are 400 for invalid input, 401 for invalid credentials or sessions, 403 for denied actions, 404 for missing records or a mismatched tracking pair, 409 for conflicts, 413 for oversized bodies, 429 for throttling and 503 for unexpected service failures.
 
 ## Business rules and assumptions
 
 - The receipt date is day zero. Count Monday through Friday, including weekday public holidays. Police certificates take 10 working days, apostilles 7 and fingerprinting 3. date-fns uses UTCDate for calendar arithmetic to avoid timezone shifts.
-- An undelivered order is late after its due date, at risk from today through the next two working days, otherwise on track. Holds keep the original target. Delivered orders retain their historical due date and leave the open queue.
-- Received → Documents checked → Submitted → Issued → Delivered. A nonterminal stage can be put on hold. Resume restores the saved stage and clears active hold details. The reference date controls stageSince. Audit timestamps use the actual clock.
-- PT-1003 matches after email trimming and lowercasing. PT-1006 starts counting on Monday. PT-1007 and PT-1008 remain distinct. PT-1009 has a valid previous stage and a missing reason. Staff see a warning and can resume it.
+- An undelivered order is late after its due date, at risk from today through the next two working days, otherwise on track. Holds keep the original target. Delivered orders retain their historical due date and leave the open queue. Customers see the original target date even after it has passed.
+- Received → Documents checked → Submitted → Issued → Delivered. A nonterminal stage can be put on hold. Resume restores the saved stage and clears active hold details. The reference date controls stageSince, so resuming restarts the time-in-stage tie-break. Marking an order delivered asks for confirmation because stages never move backwards. Audit timestamps use the actual clock.
+- PT-1003 matches after email trimming and lowercasing. PT-1006 starts counting on Monday. PT-1007 and PT-1008 remain distinct. PT-1009 has a valid previous stage and a missing reason. Staff see a warning and can resume it. PT-1007 and PT-1008 look like a possible duplicate, but their references differ and nothing shows which is wrong, so both stay. I would ask operations before merging them.
 - Invalid identities, services, required dates, invalid workflow states and conflicting references go to quarantine. Reimporting the same source row does not duplicate diagnostics.
 
 ## Part 2 — Choosing ten orders
@@ -121,13 +121,13 @@ A held order may deserve follow-up, so it stays eligible. This can produce a bad
 
 | Command | Observed result on Windows |
 | --- | --- |
-| npm test | 19 Jest and Supertest tests passed, including fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
-| npm run test:browser | Seven Chrome flows passed, including empty states, network recovery and a lost response after commit. Requires installed Google Chrome and free port 5188. |
+| npm test | 24 Jest and Supertest tests in three suites, including the full stage/action matrix, fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
+| npm run test:browser | Eight browser flows, including delivery confirmation, empty states, network recovery and a lost response after commit. Requires installed Google Chrome and free port 5188. |
 | npm run lint | Passed |
 | npm run build | Both TypeScript workspaces and the Vite bundle passed. Bundler warnings about ignored third-party use-client directives are nonfatal. |
 | npm audit | Zero reported vulnerabilities at verification. Root overrides pin patched deepmerge-ts and effect versions for Prisma configuration. |
 
-Both suites migrate disposable SQLite databases and remove them after testing. The browser suite uses headless Chrome, an ephemeral API port and its own generated employee passwords. The calendar was checked in India and America/Los_Angeles and with a changed reference date. The three startup commands also passed from a clean project copy.
+The latest run of these commands after the review fixes was on Linux with a substitute Prisma engine; see [TEST_REPORT.md](TEST_REPORT.md). Both suites migrate disposable SQLite databases and remove them after testing. The browser suite uses headless Chrome, an ephemeral API port and its own generated employee passwords. The calendar was checked in India and America/Los_Angeles and with a changed reference date. The three startup commands also passed from a clean project copy.
 
 ### Phase 7 reliability and performance
 
@@ -150,8 +150,16 @@ NestJS, Prisma, shadcn/ui and date-fns were new to me. NestJS and Prisma were my
 
 One correction during implementation involved Windows test cleanup. The first version tried to remove the temporary SQLite file while Nest still held a connection. Closing the Nest application and disconnecting Prisma before removing the temporary directory fixed the failure.
 
-**Candidate review before submission.** Confirm the learning activities used, describe one difficulty encountered personally, record personal implementation checks and add total time spent. Automated results above describe Codex’s checks.
+A later AI review (Claude) found that an oversized request body returned 503, that login response time revealed which emails had accounts, and that this README still said logged-out tokens stayed valid. All three were corrected and are recorded in [CODE_REVIEW.md](CODE_REVIEW.md).
+
+**[TO FILL IN BY HARSHIT BEFORE SUBMITTING]**
+
+- How I learned NestJS, Prisma, shadcn/ui and date-fns:
+- One thing that confused me:
+- What I personally checked in the AI's output:
+- One thing the AI got wrong or I changed (confirm or replace the examples above):
+- Total time spent:
 
 ## Limits and next steps
 
-This is a local assignment demo with fictional records. SQLite and in-process rate limits suit one instance. A larger deployment would need managed secrets, HTTPS, durable backups, a retention policy for quarantine data, shared rate limits and pagination. Quarantine is read-only. Password recovery, automated notifications, holiday calendars and multi-tab refresh coordination are outside this version. No public deployment or submission is implied.
+This is a local assignment demo with fictional records. SQLite and in-process rate limits suit one instance. A larger deployment would need managed secrets, HTTPS, durable backups, a retention policy for quarantine data, shared rate limits and pagination. Quarantine is read-only. Possible duplicates are not flagged in the app. Two tabs refreshing the same session at once can sign both out. Password recovery, automated notifications, holiday calendars and multi-tab refresh coordination are outside this version. No public deployment or submission is implied.
