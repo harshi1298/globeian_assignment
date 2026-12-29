@@ -19,3 +19,22 @@ button:enabled,a{cursor:pointer}
 a:hover{text-decoration:underline}
 [role=alert]{color:#aa2b31}
 [role=status]{background:#e3f6ec;color:#006452;padding:15px;border-radius:10px}
+main a{color:#00665c;font-weight:650}
+.metrics{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.metrics [data-slot=card]{padding:16px;gap:3px}
+.metrics b{font-size:30px}
+select,.gridbox{border:1px solid #d5e1e1;background:white;border-radius:10px;padding:8px 14px}
+.gridbox{padding:0;overflow:auto}
+table{width:100%;white-space:nowrap;text-align:left}
+td,th{padding:15px;border-bottom:1px solid #edf1f2}
+th,dt,.metrics span{font-size:13px;color:#567}
+th{background:#edf3f3}
+tbody tr:hover{background:#f6fbfa}
+.pill{font-size:13px;font-weight:600;padding:4px 10px;border-radius:18px;background:#edf2f6}
+.LATE{color:#ad2b37;--tone:#ffe8e9}
+.AT_RISK{color:#915500;--tone:#fff1cc}
+.ON_TRACK{color:#066853;--tone:#dff7ee}
+.pill:is(.LATE,.AT_RISK,.ON_TRACK){background:var(--tone)}
+h2{font-size:22px;font-weight:650}
+dd{font-weight:600;margin-right:24px}
+@media(max-width:600px){nav,.row{gap:10px}.brand{width:100%}main{padding:24px 0}.entry{margin:0;gap:22px}}

@@ -87,3 +87,16 @@ const c=cookieOf(await sign('VIEWER'))
 await auth('logout',c).expect(204)
 await auth('refresh',c).expect(401)
 })
+test('global summary and intersected filters for staff',async()=>{
+await http().get('/api/orders').expect(401)
+for(const role of Object.keys(tokens)){
+const {body}=await get('orders?stage=ON_HOLD&risk=LATE',role).expect(200)
+expect(body.summary).toEqual({TOTAL:12,OPEN:11,LATE:4,AT_RISK:4,ON_TRACK:3,COMPLETED:1})
+expect(body.matchedCount).toBe(1)
+expect(body.orders[0].reference).toBe('PT-1009')
+}
+expect((await get('orders/PT-1009')).body.dataQualityFlags).toHaveLength(1)
+await get('orders?risk=invalid').expect(400)
+expect((await get('orders?stage=DELIVERED&risk=LATE')).body.orders).toEqual([])
+await get('orders/PT-9999').expect(404)
+})

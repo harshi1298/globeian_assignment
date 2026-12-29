@@ -1,3 +1,4 @@
+import {OrdersModule} from './orders'
 import cookieParser from 'cookie-parser'
 import {AuthModule} from './auth'
 import {Module,Controller,Get,INestApplication,ValidationPipe,HttpException,ArgumentsHost} from '@nestjs/common'
@@ -6,7 +7,7 @@ import {Tracking} from './tracking'
 import {rateLimit} from 'express-rate-limit'
 import type {Request,Response,NextFunction} from 'express'
 @Controller() class Health{@Get('health') ready(){return {ok:true}}}
-@Module({imports:[Database,AuthModule],controllers:[Health,Tracking]}) export class App{}
+@Module({imports:[Database,AuthModule,OrdersModule],controllers:[Health,Tracking]}) export class App{}
 export function configure(app:INestApplication){
 app.use(cookieParser())
 app.setGlobalPrefix('api')
