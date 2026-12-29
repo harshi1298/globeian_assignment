@@ -11,6 +11,7 @@ import {
   ValidationPipe,
   HttpException,
   ArgumentsHost,
+  Logger,
 } from "@nestjs/common";
 import { Database } from "./db";
 import { Tracking } from "./tracking";
@@ -27,6 +28,22 @@ class Health {
   controllers: [Health, Tracking, Priorities, Admin],
 })
 export class App {}
+// Express body-parser errors are not HttpExceptions but carry their own 4xx status.
+function clientStatus(error: unknown) {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500
+    ? status
+    : undefined;
+}
+// Name and code only: database error messages can quote submitted data.
+function logUnexpected(error: unknown) {
+  const { name, code } = (error ?? {}) as { name?: string; code?: string };
+  new Logger("Api").error(`Unhandled ${name ?? "error"} ${code ?? ""}`.trim());
+}
+const clientMessages: Record<number, string> = {
+  400: "Check the submitted fields.",
+  413: "The request is too large.",
+};
 export function configure(app: INestApplication) {
   app.use(cookieParser());
   app.setGlobalPrefix("api");
@@ -56,14 +73,14 @@ export function configure(app: INestApplication) {
   );
   app.useGlobalFilters({
     catch(error: unknown, host: ArgumentsHost) {
-      const statusCode =
-        error instanceof HttpException ? error.getStatus() : 503;
+      const known = error instanceof HttpException;
+      const statusCode = known
+        ? error.getStatus()
+        : (clientStatus(error) ?? 503);
+      if (!known && statusCode === 503) logUnexpected(error);
       const message =
-        statusCode === 400
-          ? "Check the submitted fields."
-          : error instanceof HttpException
-            ? error.message
-            : "Service unavailable. Try again.";
+        clientMessages[statusCode] ??
+        (known ? error.message : "Service unavailable. Try again.");
       host
         .switchToHttp()
         .getResponse<Response>()
