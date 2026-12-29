@@ -1,0 +1,73 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "sqlite"
+ url = env("DATABASE_URL")
+}
+model Order {
+ id Int @id @default(autoincrement())
+ reference String @unique
+ customerName String
+ email String
+ service String
+ receivedOn String
+ stage String
+ stageSince String
+ neededBy String?
+ heldFrom String?
+ holdReason String?
+ fingerprint String
+ version Int @default(0)
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ history OrderHistory[]
+}
+model OrderHistory {
+ id Int @id @default(autoincrement())
+ orderId Int
+ order Order @relation(fields:[orderId],references:[id])
+ action String
+ previousStage String
+ newStage String
+ reason String?
+ actorId Int
+ actor User @relation(fields:[actorId],references:[id])
+ changedBy String
+ changedAt DateTime @default(now())
+ orderVersion Int
+ @@unique([orderId,orderVersion])
+}
+model User {
+ id Int @id @default(autoincrement())
+ email String @unique
+ displayName String
+ passwordHash String
+ role String
+ active Boolean @default(true)
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ sessions RefreshSession[]
+ events OrderHistory[]
+}
+model RefreshSession {
+ id String @id @default(uuid())
+ userId Int
+ user User @relation(fields:[userId],references:[id])
+ tokenHash String @unique
+ familyId String
+ expiresAt DateTime
+ revokedAt DateTime?
+ replacedBy String?
+ createdAt DateTime @default(now())
+ @@index([familyId])
+}
+model ImportQuarantine {
+ id String @id
+ reference String?
+ source String
+ row Int
+ payload String
+ reason String
+ createdAt DateTime @default(now())
+}
