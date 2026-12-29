@@ -102,6 +102,19 @@ await get('orders/PT-9999').expect(404)
 })
 import {transition} from './workflow'
 import {stages} from './calendar'
+import {rank} from './priority'
+test('official ranking and deterministic ties',async()=>{
+const orders=(await db.order.findMany()).map(view)
+const queue=rank([...orders].reverse())
+expect(queue.map(o=>o.reference)).toEqual([9,1,12,10,2,3,7,8,11,6].map(i=>'PT-'+(1000+i)))
+expect(queue[8]).toMatchObject({risk:'ON_TRACK',effectiveUrgencyDate:'2027-01-14'})
+expect(queue[0].dataQualityFlags).toHaveLength(1)
+expect(rank(orders.filter(o=>o.stage==='DELIVERED'))).toEqual([])
+expect(rank(orders.slice(0,2))).toHaveLength(2)
+for(const role of Object.keys(tokens))expect((await get('priorities',role).expect(200)).body).toEqual(queue)
+await get('priorities?limit=11').expect(400)
+expect((await get('priorities?limit=2')).body).toHaveLength(2)
+})
 test('only sequential changes and valid resume',()=>{
 for(const [i,stage] of stages.entries()){
 const o={stage,heldFrom:null}
@@ -134,3 +147,4 @@ expect((await get('orders/PT-1001')).body.version).toBe(0)
 expect((await get('orders/PT-1001/history')).body).toEqual([])
 }finally{await db.$executeRawUnsafe('DROP TRIGGER reject_event')}
 })
+

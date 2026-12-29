@@ -1,3 +1,4 @@
+import {Priorities} from './priority'
 import {Dashboard,Detail} from './orders'
 import {useEffect,useState} from 'react'
 import {Link,Navigate,Route,Routes} from 'react-router-dom'
@@ -16,4 +17,4 @@ const out=useMutation({mutationFn:logout})
 useEffect(()=>{if(!ready)refresh().catch(()=>{}).finally(()=>set(true))},[ready])
 if(!ready)return <p>Checking session…</p>
 if(!user)return <Routes><Route path="/login" element={<Login/>}/><Route path="*" element={<Navigate replace to="/login"/>}/></Routes>
-return <><div className="row mb-8"><Link to="/operations">Orders</Link><span className="ml-auto">{user.displayName} · {user.role}</span><Button disabled={out.isPending} onClick={()=>out.mutate()}>Sign out</Button></div>{out.error&&<p role="alert">Sign out failed. Retry.</p>}<Routes><Route path="/operations" element={<Dashboard/>}/><Route path="/operations/orders/:reference" element={<Detail/>}/><Route path="*" element={<Navigate replace to="/operations"/>}/></Routes></>}
+return <><div className="row mb-8"><Link to="/operations">Orders</Link><Link to="/operations/priorities">Priorities</Link><span className="ml-auto">{user.displayName} · {user.role}</span><Button disabled={out.isPending} onClick={()=>out.mutate()}>Sign out</Button></div>{out.error&&<p role="alert">Sign out failed. Retry.</p>}<Routes><Route path="/operations/priorities" element={<Priorities/>}/><Route path="/operations" element={<Dashboard/>}/><Route path="/operations/orders/:reference" element={<Detail/>}/><Route path="*" element={<Navigate replace to="/operations"/>}/></Routes></>}
