@@ -1,58 +1,42 @@
 import { INestApplication } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
-import { JwtService } from "@nestjs/jwt";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { hash } from "bcryptjs";
 import request from "supertest";
-import { App, configure } from "./app";
 import { Db } from "./db";
 import { ingest } from "./import";
-
-let app: INestApplication;
-let db: Db;
-let authorization: string;
-const folder = mkdtempSync(join(tmpdir(), "paper-reliability-"));
-const url = "file:" + join(folder, "tests.db").replaceAll("\\", "/");
+import { startTestApp } from "./test-app";
+let app: INestApplication,
+  db: Db,
+  authorization: string,
+  close: () => Promise<void>;
 const api = () => request(app.getHttpServer());
 const read = (path: string) =>
   api()
     .get("/api/" + path)
     .set("Authorization", authorization);
-beforeAll(async () => {
-  process.env.DATABASE_URL = url;
-  process.env.JWT_SECRET = randomBytes(48).toString("hex");
-  process.env.ORIGIN = "http://127.0.0.1:5173";
-  app = configure(await NestFactory.create(App, { logger: false }));
-  await app.init();
-  db = app.get(Db);
-  const sql = readFileSync(
-    "prisma/migrations/20261229212050_initial/migration.sql",
-    "utf8",
-  );
-  for (const statement of sql.split(";"))
-    if (statement.trim()) await db.$executeRawUnsafe(statement);
-  const viewer = await db.user.create({
+
+beforeEach(async () => {
+  ({ app, db, close } = await startTestApp());
+  const password = randomBytes(16).toString("hex");
+  const email = "viewer@example.com";
+  await db.user.create({
     data: {
       role: "VIEWER",
       displayName: "Test viewer",
-      email: "viewer@example.com",
-      passwordHash: "disabled",
+      email,
+      passwordHash: await hash(password, 4),
     },
   });
-  authorization =
-    "Bearer " +
-    new JwtService().sign(
-      { sub: viewer.id },
-      { secret: process.env.JWT_SECRET, expiresIn: 300 },
-    );
+  const r = await api()
+    .post("/api/auth/login")
+    .set("Origin", process.env.ORIGIN!)
+    .send({ email, password })
+    .expect(200);
+  authorization = "Bearer " + r.body.accessToken;
 });
-afterAll(async () => {
-  await app?.close();
-  rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+afterEach(async () => {
+  await close();
 });
-
 test("no imported orders yields zero totals, an empty queue and no detail", async () => {
   const { body } = await read("orders").expect(200);
   expect(body).toMatchObject({

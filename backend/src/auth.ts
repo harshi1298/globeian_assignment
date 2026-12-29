@@ -53,20 +53,36 @@ export class StaffGuard {
   ) {}
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<Staff>();
-    let id: number;
+    let id: number, familyId: string;
     try {
       const token =
         req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1] ?? "";
-      id = this.jwt.verify(token, {
-        secret: secret(),
-        algorithms: ["HS256"],
-      }).sub;
-      if (!Number.isSafeInteger(id)) throw Error();
+      const claims = this.jwt.verify<{ sub: number; sid: string; exp: number }>(
+        token,
+        {
+          secret: secret(),
+          algorithms: ["HS256"],
+        },
+      );
+      id = claims.sub;
+      familyId = claims.sid;
+      if (
+        !Number.isSafeInteger(id) ||
+        typeof familyId !== "string" ||
+        !familyId ||
+        !Number.isSafeInteger(claims.exp)
+      )
+        throw Error();
     } catch {
       throw new UnauthorizedException();
     }
     const actor = await this.db.user.findUnique({
-      where: { id },
+      where: {
+        id,
+        sessions: {
+          some: { familyId, revokedAt: null, expiresAt: { gt: new Date() } },
+        },
+      },
       select: profile,
     });
     if (!actor?.active) throw new UnauthorizedException();
@@ -106,9 +122,14 @@ export class Auth {
     private db: Db,
     private jwt: JwtService,
   ) {}
-  private issue(res: Response, raw: string, user: Staff["actor"]) {
+  private issue(
+    res: Response,
+    raw: string,
+    familyId: string,
+    user: Staff["actor"],
+  ) {
     const accessToken = this.jwt.sign(
-      { sub: user.id },
+      { sub: user.id, sid: familyId },
       {
         secret: secret(),
         expiresIn: Number(process.env.ACCESS_SECONDS || 900),
@@ -132,18 +153,27 @@ export class Auth {
       !(await compare(input.password, account.passwordHash))
     )
       throw new UnauthorizedException("Invalid email or password.");
-    const raw = token();
-    await this.db.refreshSession.create({
-      data: {
-        userId: account.id,
-        tokenHash: digest(raw),
-        familyId: randomUUID(),
-        expiresAt: new Date(Date.now() + ttl),
-      },
+    const raw = token(),
+      familyId = randomUUID();
+    // Hash comparison can overlap an account edit. Recheck inside the write transaction.
+    const user = await this.db.$transaction(async (tx) => {
+      const current = await tx.user.findUnique({
+        where: { id: account.id, active: true, updatedAt: account.updatedAt },
+        select: profile,
+      });
+      if (!current)
+        throw new UnauthorizedException("Invalid email or password.");
+      await tx.refreshSession.create({
+        data: {
+          userId: current.id,
+          tokenHash: digest(raw),
+          familyId,
+          expiresAt: new Date(Date.now() + ttl),
+        },
+      });
+      return current;
     });
-    const { id, email, displayName, role, active } = account;
-    const user = { id, email, displayName, role, active };
-    return this.issue(res, raw, user);
+    return this.issue(res, raw, familyId, user);
   }
   @Post("refresh") @HttpCode(200) async refresh(
     @Req() req: Request,
@@ -185,13 +215,13 @@ export class Auth {
           expiresAt: new Date(Date.now() + ttl),
         },
       });
-      return session.user;
+      return { familyId, actor: session.user };
     });
     if (!user) {
       res.clearCookie("refresh", cookie());
       throw new UnauthorizedException();
     }
-    return this.issue(res, raw, user);
+    return this.issue(res, raw, user.familyId, user.actor);
   }
   @Post("logout") @HttpCode(204) async logout(
     @Req() req: Request,

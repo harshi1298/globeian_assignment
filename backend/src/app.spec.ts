@@ -1,27 +1,18 @@
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { Db } from "./db";
 import { ingest } from "./import";
 import { view, plus, risk, valid } from "./calendar";
-const folder = mkdtempSync(join(tmpdir(), "paper-test-"));
-process.env.DATABASE_URL =
-  "file:" + join(folder, "test.db").replaceAll("\\", "/");
-const db = new Db({ datasourceUrl: process.env.DATABASE_URL });
+import { startTestApp } from "./test-app";
+import request from "supertest";
+import type { INestApplication } from "@nestjs/common";
+import { hash } from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { JwtService } from "@nestjs/jwt";
+import { transition } from "./workflow";
+import { stages } from "./calendar";
+import { rank } from "./priority";
+let db: Db;
 const rows = JSON.parse(readFileSync("../data/orders.json", "utf8"));
-beforeAll(async () => {
-  for (const sql of readFileSync(
-    "prisma/migrations/20261229212050_initial/migration.sql",
-    "utf8",
-  ).split(";"))
-    if (sql.trim()) await db.$executeRawUnsafe(sql);
-  await ingest(db, rows);
-});
-afterAll(async () => {
-  await app.close();
-  await db.$disconnect();
-  rmSync(folder, { recursive: true, force: true });
-});
 test("calendar boundaries", () => {
   expect(risk("ISSUED", "2027-01-11", "2027-01-12")).toBe("LATE");
   expect(risk("ISSUED", "2027-01-11", "2027-01-07")).toBe("AT_RISK");
@@ -65,16 +56,9 @@ test("quarantine is idempotent", async () => {
   expect(await db.importQuarantine.count()).toBe(3);
   expect(await db.order.count()).toBe(12);
 });
-import request from "supertest";
-import { NestFactory } from "@nestjs/core";
-import { App, configure } from "./app";
-import type { INestApplication } from "@nestjs/common";
+
 let app: INestApplication;
 const http = () => request(app.getHttpServer());
-beforeAll(async () => {
-  app = configure(await NestFactory.create(App, { logger: false }));
-  await app.init();
-});
 
 test("private pair lookup and normalized email", async () => {
   const lookup = (reference: string, email: string) =>
@@ -100,9 +84,6 @@ test("private pair lookup and normalized email", async () => {
   await lookup("PT-1001", "bad").expect(400);
 });
 
-import { hash } from "bcryptjs";
-import { randomBytes } from "node:crypto";
-import { JwtService } from "@nestjs/jwt";
 const origin = "http://127.0.0.1:5173",
   password = randomBytes(16).toString("hex");
 process.env.JWT_SECRET = randomBytes(32).toString("hex");
@@ -118,7 +99,10 @@ const sign = (role: string) =>
 const cookieOf = (r: request.Response) =>
   String(r.headers["set-cookie"][0]).split(";")[0];
 const tokens: Record<string, string> = {};
-beforeAll(async () => {
+let close: () => Promise<void>;
+beforeEach(async () => {
+  ({ app, db, close } = await startTestApp());
+  await ingest(db, rows);
   const passwordHash = await hash(password, 4);
   for (const role of ["ADMIN", "OPERATOR", "VIEWER"]) {
     await db.user.create({
@@ -132,6 +116,9 @@ beforeAll(async () => {
     const r = await sign(role).expect(200);
     tokens[role] = "Bearer " + r.body.accessToken;
   }
+});
+afterEach(async () => {
+  await close();
 });
 const get = (path: string, role = "VIEWER") =>
   http()
@@ -164,6 +151,10 @@ test("JWT checks, rotation, replay and logout", async () => {
   expect(a).not.toBe(b);
   await auth("refresh", a).expect(401);
   await auth("refresh", b).expect(401);
+  await http()
+    .get("/api/auth/me")
+    .set("Authorization", "Bearer " + login.body.accessToken)
+    .expect(401);
   const c = cookieOf(await sign("VIEWER"));
   await auth("logout", c).expect(204);
   await auth("refresh", c).expect(401);
@@ -192,9 +183,6 @@ test("global summary and intersected filters for staff", async () => {
   );
   await get("orders/PT-9999").expect(404);
 });
-import { transition } from "./workflow";
-import { stages } from "./calendar";
-import { rank } from "./priority";
 test("official ranking and deterministic ties", async () => {
   const orders = (await db.order.findMany()).map(view);
   const queue = rank([...orders].reverse());
@@ -251,6 +239,12 @@ test("guarded transitions, version conflicts, hold clock and actor snapshots", a
     heldFrom: null,
     holdReason: null,
   });
+  await ingest(db, rows);
+  expect((await get("orders/PT-1003")).body).toMatchObject({
+    version: 3,
+    stage: "DOCS_CHECKED",
+  });
+  expect(await db.importQuarantine.count()).toBe(0);
   const events = (await get("orders/PT-1003/history")).body;
   expect(events).toHaveLength(3);
   expect(events[1]).toMatchObject({
@@ -259,7 +253,9 @@ test("guarded transitions, version conflicts, hold clock and actor snapshots", a
     orderVersion: 2,
   });
   await patch("1005", "advance", 0).expect(409);
-  await patch("1009", "resume", 0).expect(200);
+  expect((await patch("1009", "resume", 0).expect(200)).body.stage).toBe(
+    "DOCS_CHECKED",
+  );
 });
 test("failed audit insert rolls back update", async () => {
   await db.$executeRawUnsafe(
@@ -278,8 +274,9 @@ test("admin-only safe summaries, employee lifecycle and revocation", async () =>
   for (const role of ["VIEWER", "OPERATOR"])
     for (const path of ["admin/users", "admin/quarantine"])
       await get(path, role).expect(403);
+  await ingest(db, [null], "broken-row");
   const q = await get("admin/quarantine", "ADMIN").expect(200);
-  expect(q.body).toHaveLength(3);
+  expect(q.body).toHaveLength(1);
   expect(q.body[0]).not.toHaveProperty("payload");
   const users = (await get("admin/users", "ADMIN")).body;
   expect(users[0]).not.toHaveProperty("passwordHash");
@@ -330,7 +327,10 @@ test("concurrent advance can commit only once", async () => {
 });
 test("expired refresh, unauthenticated mutation, unknown fields", async () => {
   const login = await sign("VIEWER");
-  await db.refreshSession.updateMany({ data: { expiresAt: new Date(0) } });
+  await db.refreshSession.updateMany({
+    where: { userId: login.body.user.id },
+    data: { expiresAt: new Date(0) },
+  });
   await auth("refresh", cookieOf(login)).expect(401);
   await http()
     .patch("/api/orders/PT-1002/advance")
@@ -338,4 +338,26 @@ test("expired refresh, unauthenticated mutation, unknown fields", async () => {
     .expect(401);
   await patch("1002", "advance", 0, { stage: "DELIVERED" }).expect(400);
   await patch("1002", "hold", 0, { reason: "a".repeat(501) }).expect(400);
+});
+test("logout immediately retires the access token", async () => {
+  const login = await sign("OPERATOR").expect(200);
+  await auth("logout", cookieOf(login)).expect(204);
+  await http()
+    .get("/api/auth/me")
+    .set("Authorization", "Bearer " + login.body.accessToken)
+    .expect(401);
+});
+test("a previous session cannot inherit a promotion", async () => {
+  const login = await sign("VIEWER").expect(200);
+  const id = login.body.user.id;
+
+  await http()
+    .patch("/api/admin/users/" + id)
+    .set("Authorization", tokens.ADMIN)
+    .send({ role: "OPERATOR" })
+    .expect(200);
+  await http()
+    .get("/api/auth/me")
+    .set("Authorization", "Bearer " + login.body.accessToken)
+    .expect(401);
 });
