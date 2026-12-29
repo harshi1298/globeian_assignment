@@ -100,3 +100,37 @@ await get('orders?risk=invalid').expect(400)
 expect((await get('orders?stage=DELIVERED&risk=LATE')).body.orders).toEqual([])
 await get('orders/PT-9999').expect(404)
 })
+import {transition} from './workflow'
+import {stages} from './calendar'
+test('only sequential changes and valid resume',()=>{
+for(const [i,stage] of stages.entries()){
+const o={stage,heldFrom:null}
+expect(transition(o,'advance')?.stage).toBe(i<4?stages[i+1]:undefined)
+expect(!!transition(o,'hold','x')).toBe(i<4)
+expect(transition(o,'resume')).toBeNull()
+expect(transition(o,'hold',' ')).toBeNull()
+}})
+const patch=(ref:string,a:string,expectedVersion:number,extra={},role='OPERATOR')=>http().patch('/api/orders/PT-'+ref+'/'+a).set('Authorization',tokens[role]).send({expectedVersion,...extra})
+test('guarded transitions, version conflicts, hold clock and actor snapshots',async()=>{
+await patch('1003','advance',0,{},'VIEWER').expect(403)
+await patch('1003','advance',0,{changedBy:'fake'}).expect(400)
+await patch('1003','advance',0,{newStage:'ISSUED'}).expect(400)
+await patch('1003','advance',0).expect(200)
+await patch('1003','advance',0).expect(409)
+await patch('1003','hold',1,{reason:' '}).expect(400)
+await patch('1003','hold',1,{reason:' missing page '}).expect(200)
+await patch('1003','advance',2).expect(409)
+expect((await patch('1003','resume',2).expect(200)).body).toMatchObject({stage:'DOCS_CHECKED',dueDate:'2027-01-12',version:3,heldFrom:null,holdReason:null})
+const events=(await get('orders/PT-1003/history')).body
+expect(events).toHaveLength(3)
+expect(events[1]).toMatchObject({reason:'missing page',changedBy:'OPERATOR',orderVersion:2})
+await patch('1005','advance',0).expect(409)
+await patch('1009','resume',0).expect(200)
+})
+test('failed audit insert rolls back update',async()=>{
+await db.$executeRawUnsafe("CREATE TRIGGER reject_event BEFORE INSERT ON OrderHistory BEGIN SELECT RAISE(ABORT,'test'); END")
+try{await patch('1001','advance',0).expect(503)
+expect((await get('orders/PT-1001')).body.version).toBe(0)
+expect((await get('orders/PT-1001/history')).body).toEqual([])
+}finally{await db.$executeRawUnsafe('DROP TRIGGER reject_event')}
+})

@@ -1,3 +1,4 @@
+import {Actions} from './actions'
 import {useQuery} from '@tanstack/react-query'
 import {Link,useParams,useSearchParams} from 'react-router-dom'
 import {api,message} from './api'
@@ -22,4 +23,4 @@ export function Detail(){
 const {reference}=useParams()
 const {data:o,error}=useRead<Order>('/orders/'+reference)
 if(!o)return <Wait error={error}/>
-return <><small>{o.reference} · {label(o.service)}</small><h1>{o.customerName}</h1><Card><div className="row"><h2>{label(o.stage)}</h2><Badge risk={o.risk}/></div><dl className="row">{Object.entries({Received:o.receivedOn,'Stage since':o.stageSince,'Service due':o.dueDate,'Needed by':o.neededBy}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{date(v)}</dd></div>)}</dl>{o.heldFrom&&<p>Paused from {label(o.heldFrom)} · {o.holdReason||o.dataQualityFlags.join(', ')}</p>}</Card></>}
+return <><small>{o.reference} · {label(o.service)}</small><h1>{o.customerName}</h1><Card><div className="row"><h2>{label(o.stage)}</h2><Badge risk={o.risk}/></div><dl className="row">{Object.entries({Received:o.receivedOn,'Stage since':o.stageSince,'Service due':o.dueDate,'Needed by':o.neededBy}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{date(v)}</dd></div>)}</dl>{o.heldFrom&&<p>Paused from {label(o.heldFrom)} · {o.holdReason||o.dataQualityFlags.join(', ')}</p>}</Card><Actions key={o.reference} order={o}/></>}
