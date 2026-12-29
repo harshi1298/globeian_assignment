@@ -15,3 +15,5 @@ prompt.md
 /SYSTEM_DESIGN.md
 /TECHNICAL_DECISIONS.md
 /companyresearch.md
+test-results/
+playwright-report/

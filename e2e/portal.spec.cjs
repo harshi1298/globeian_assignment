@@ -1,0 +1,124 @@
+const { test, expect } = require("@playwright/test");
+const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
+const { join } = require("node:path");
+const { tmpdir } = require("node:os");
+const { randomBytes } = require("node:crypto");
+const { hash } = require("bcryptjs");
+let app, web, dir, origin;
+const password = randomBytes(20).toString("hex");
+test.beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "paper-browser-"));
+  process.env.DATABASE_URL =
+    "file:" + join(dir, "test.db").replaceAll("\\", "/");
+  process.env.JWT_SECRET = randomBytes(48).toString("hex");
+  process.env.BUSINESS_DATE = "2027-01-11";
+  const { NestFactory } = require("@nestjs/core");
+  const { App, configure } = require("../backend/dist/app");
+  const { Db } = require("../backend/dist/db");
+  const { ingest } = require("../backend/dist/import");
+  app = configure(await NestFactory.create(App, { logger: false }));
+  const db = app.get(Db);
+  for (const sql of readFileSync(
+    "backend/prisma/migrations/20261229212050_initial/migration.sql",
+    "utf8",
+  ).split(";"))
+    if (sql.trim()) await db.$executeRawUnsafe(sql);
+  await ingest(db, require("../data/orders.json"));
+  const passwordHash = await hash(password, 4);
+  for (const role of ["ADMIN", "VIEWER", "OPERATOR"])
+    await db.user.create({
+      data: {
+        role,
+        email: role.toLowerCase() + "@example.com",
+        displayName: role,
+        passwordHash,
+      },
+    });
+  await app.listen(0, "127.0.0.1");
+  const { createServer } = await import("vite");
+  web = await createServer({
+    root: "frontend",
+    server: { port: 5188, proxy: { "/api": await app.getUrl() } },
+  });
+  await web.listen();
+  origin = process.env.ORIGIN = "http://127.0.0.1:5188";
+});
+test.afterAll(async () => {
+  await web?.close();
+  await app?.close();
+  if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+});
+async function login(page, role) {
+  await page.goto(origin + "/login");
+  await page.getByLabel("Work email").fill(role + "@example.com");
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(12);
+}
+test("mobile customer tracking clears private results on a mismatch", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + "/track");
+  await page.getByLabel("Order reference").fill("PT-1003");
+  await page.getByLabel("Email address").fill("mei.tanaka@example.com");
+  await page.getByText("Check status").click();
+  await expect(page.getByRole("status")).toContainText("2027-01-12");
+  await page.getByLabel("Order reference").fill("PT-1004");
+  await page.getByText("Check status").click();
+  await expect(page.getByRole("alert")).toContainText("Check your reference");
+  await expect(page.getByRole("status")).toHaveCount(0);
+});
+test("viewer filters, read-only, cookie refresh and logout", async ({
+  page,
+}) => {
+  await login(page, "viewer");
+  await page.reload();
+  await page.getByLabel("Stage").selectOption("ON_HOLD");
+  await page.getByLabel("Risk").selectOption("LATE");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await page.getByText("PT-1009").click();
+  await expect(page.getByText(/Missing original hold reason/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Resume/ })).toHaveCount(0);
+  await expect(page.getByText("Employees")).toHaveCount(0);
+  await page.getByText("Priorities").click();
+  await expect(page.locator('main a[href*="/orders/"]')).toHaveCount(10);
+  await page.getByText("Sign out").click();
+  await expect(page.getByLabel("Work email")).toBeVisible();
+});
+test("operator advances, pauses and restores with history", async ({
+  page,
+}) => {
+  await login(page, "operator");
+  await page.getByText("PT-1003").click();
+  await page.getByText("Advance one stage").click();
+  await expect(page.getByRole("status")).toHaveText("Order updated.");
+  await page.getByText("Place on hold").click();
+  await page.getByLabel("Internal reason").fill("Waiting for confirmation");
+  await page.getByText("Confirm hold").click();
+  await page.getByRole("button", { name: /Resume/ }).click();
+  await expect(page.getByText(/Resume · On hold/)).toBeVisible();
+  await expect(
+    page.getByText("Waiting for confirmation", { exact: true }),
+  ).toBeVisible();
+});
+test("administrator creates and deactivates staff and checks quarantine", async ({
+  page,
+}) => {
+  await login(page, "admin");
+  await page.getByText("Employees").click();
+  await page.getByLabel("Name", { exact: true }).fill("Sample staff");
+  await page.getByLabel("Email", { exact: true }).fill("sample@example.com");
+  await page.getByLabel(/Password/).fill(password);
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByText("Sample staff", { exact: true })).toBeVisible();
+  page.on("dialog", (d) => d.accept());
+  await page.getByLabel("Role for Sample staff").selectOption("OPERATOR");
+  await expect(page.getByLabel("Role for Sample staff")).toHaveValue(
+    "OPERATOR",
+  );
+  await page.getByRole("button", { name: "Deactivate" }).last().click();
+  await expect(page.getByText(/sample@example.com · Inactive/)).toBeVisible();
+  await page.getByText("Quarantine", { exact: true }).click();
+  await expect(page.getByText(/No quarantined/)).toBeVisible();
+});

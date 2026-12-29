@@ -1,177 +1,341 @@
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
-import {Db} from './db'
-import {ingest} from './import'
-import {view,plus,risk,valid} from './calendar'
-const folder=mkdtempSync(join(tmpdir(),'paper-test-'))
-process.env.DATABASE_URL='file:'+join(folder,'test.db').replaceAll('\\','/')
-const db=new Db({datasourceUrl:process.env.DATABASE_URL})
-const rows=JSON.parse(readFileSync('../data/orders.json','utf8'))
-beforeAll(async()=>{
-for(const sql of readFileSync('prisma/migrations/20261229212050_initial/migration.sql','utf8').split(';'))if(sql.trim())await db.$executeRawUnsafe(sql)
-await ingest(db,rows)
-})
-afterAll(async()=>{await app.close();await db.$disconnect();rmSync(folder,{recursive:true,force:true})})
-test('calendar boundaries',()=>{
-for(const d of [8,9,10])expect(plus('2027-01-'+String(d).padStart(2,'0'),1)).toBe('2027-01-11')
-expect(plus('2026-12-31',1)).toBe('2027-01-01')
-expect(valid('2027-02-29')).toBe(false)
-expect(['08','11','12','13','14'].map(d=>risk('ON_HOLD','2027-01-'+d))).toEqual(['LATE','AT_RISK','AT_RISK','AT_RISK','ON_TRACK'])
-})
-test('official deadlines and seed idempotency',async()=>{
-await ingest(db,rows)
-const a=(await db.order.findMany({orderBy:{reference:'asc'}})).map(view)
-expect(a.map(o=>o.dueDate)).toEqual('07 11 12 18 30 15 13 13 06 08 22 08'.split(' ').map(d=>d==='30'?'2026-12-30':'2027-01-'+d))
-expect(['LATE','AT_RISK','ON_TRACK','COMPLETED'].map(k=>a.filter(o=>o.risk===k).length)).toEqual([4,4,3,1])
-expect(a[8].dataQualityFlags).toHaveLength(1)
-expect(await db.importQuarantine.count()).toBe(0)
-})
-test('quarantine is idempotent',async()=>{
-for(let i=0;i<2;i++)await ingest(db,[null,{...rows[0],customerName:'Conflict'},{...rows[1],receivedOn:'invalid'}],'test')
-expect(await db.importQuarantine.count()).toBe(3)
-expect(await db.order.count()).toBe(12)
-})
-import request from 'supertest'
-import {NestFactory} from '@nestjs/core'
-import {App,configure} from './app'
-import type {INestApplication} from '@nestjs/common'
-let app:INestApplication
-const http=()=>request(app.getHttpServer())
-beforeAll(async()=>{app=configure(await NestFactory.create(App,{logger:false}));await app.init()})
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Db } from "./db";
+import { ingest } from "./import";
+import { view, plus, risk, valid } from "./calendar";
+const folder = mkdtempSync(join(tmpdir(), "paper-test-"));
+process.env.DATABASE_URL =
+  "file:" + join(folder, "test.db").replaceAll("\\", "/");
+const db = new Db({ datasourceUrl: process.env.DATABASE_URL });
+const rows = JSON.parse(readFileSync("../data/orders.json", "utf8"));
+beforeAll(async () => {
+  for (const sql of readFileSync(
+    "prisma/migrations/20261229212050_initial/migration.sql",
+    "utf8",
+  ).split(";"))
+    if (sql.trim()) await db.$executeRawUnsafe(sql);
+  await ingest(db, rows);
+});
+afterAll(async () => {
+  await app.close();
+  await db.$disconnect();
+  rmSync(folder, { recursive: true, force: true });
+});
+test("calendar boundaries", () => {
+  expect(risk("ISSUED", "2027-01-11", "2027-01-12")).toBe("LATE");
+  expect(risk("ISSUED", "2027-01-11", "2027-01-07")).toBe("AT_RISK");
+  for (const d of [8, 9, 10])
+    expect(plus("2027-01-" + String(d).padStart(2, "0"), 1)).toBe("2027-01-11");
+  expect(plus("2026-12-31", 1)).toBe("2027-01-01");
+  expect(valid("2027-02-29")).toBe(false);
+  expect(
+    ["08", "11", "12", "13", "14"].map((d) => risk("ON_HOLD", "2027-01-" + d)),
+  ).toEqual(["LATE", "AT_RISK", "AT_RISK", "AT_RISK", "ON_TRACK"]);
+});
+test("official deadlines and seed idempotency", async () => {
+  await ingest(db, rows);
+  const a = (await db.order.findMany({ orderBy: { reference: "asc" } })).map(
+    view,
+  );
+  expect(a.map((o) => o.dueDate)).toEqual(
+    "07 11 12 18 30 15 13 13 06 08 22 08"
+      .split(" ")
+      .map((d) => (d === "30" ? "2026-12-30" : "2027-01-" + d)),
+  );
+  expect(
+    ["LATE", "AT_RISK", "ON_TRACK", "COMPLETED"].map(
+      (k) => a.filter((o) => o.risk === k).length,
+    ),
+  ).toEqual([4, 4, 3, 1]);
+  expect(a[8].dataQualityFlags).toHaveLength(1);
+  expect(await db.importQuarantine.count()).toBe(0);
+});
+test("quarantine is idempotent", async () => {
+  for (let i = 0; i < 2; i++)
+    await ingest(
+      db,
+      [
+        null,
+        { ...rows[0], customerName: "Conflict" },
+        { ...rows[1], receivedOn: "invalid" },
+      ],
+      "test",
+    );
+  expect(await db.importQuarantine.count()).toBe(3);
+  expect(await db.order.count()).toBe(12);
+});
+import request from "supertest";
+import { NestFactory } from "@nestjs/core";
+import { App, configure } from "./app";
+import type { INestApplication } from "@nestjs/common";
+let app: INestApplication;
+const http = () => request(app.getHttpServer());
+beforeAll(async () => {
+  app = configure(await NestFactory.create(App, { logger: false }));
+  await app.init();
+});
 
-test('private pair lookup and normalized email',async()=>{
-const lookup=(reference:string,email:string)=>http().post('/api/tracking').send({reference,email})
-for(const i of [2,3,6,7,8]){
-const res=await lookup(rows[i].reference.toLowerCase(),rows[i].email.trim().toLowerCase()).expect(200).expect('Cache-Control','no-store')
-expect(Object.keys(res.body).sort()).toEqual(['reference','service','status','targetDate'])
-expect(res.body.reference).toBe(rows[i].reference)
-}
-expect((await lookup('PT-9999',rows[0].email).expect(404)).body).toEqual((await lookup('PT-1001',rows[1].email).expect(404)).body)
-await lookup('PT-1001','bad').expect(400)
-})
+test("private pair lookup and normalized email", async () => {
+  const lookup = (reference: string, email: string) =>
+    http().post("/api/tracking").send({ reference, email });
+  for (const i of [2, 3, 6, 7, 8]) {
+    const res = await lookup(
+      rows[i].reference.toLowerCase(),
+      rows[i].email.trim().toLowerCase(),
+    )
+      .expect(200)
+      .expect("Cache-Control", "no-store");
+    expect(Object.keys(res.body).sort()).toEqual([
+      "reference",
+      "service",
+      "status",
+      "targetDate",
+    ]);
+    expect(res.body.reference).toBe(rows[i].reference);
+  }
+  expect((await lookup("PT-9999", rows[0].email).expect(404)).body).toEqual(
+    (await lookup("PT-1001", rows[1].email).expect(404)).body,
+  );
+  await lookup("PT-1001", "bad").expect(400);
+});
 
-import {hash} from 'bcryptjs'
-import {randomBytes} from 'node:crypto'
-import {JwtService} from '@nestjs/jwt'
-const origin='http://127.0.0.1:5173',password=randomBytes(16).toString('hex')
-process.env.JWT_SECRET=randomBytes(32).toString('hex')
-process.env.ORIGIN=origin
-const auth=(path:string,cookie='',site=origin)=>http().post('/api/auth/'+path).set('Origin',site).set('Cookie',cookie).send({})
-const sign=(role:string)=>auth('login').send({email:role+'@example.com',password})
-const cookieOf=(r:request.Response)=>String(r.headers['set-cookie'][0]).split(';')[0]
-const tokens:Record<string,string>={}
-beforeAll(async()=>{
-const passwordHash=await hash(password,4)
-for(const role of ['ADMIN','OPERATOR','VIEWER']){
-await db.user.create({data:{email:role.toLowerCase()+'@example.com',displayName:role,role,passwordHash}})
-const r=await sign(role).expect(200)
-tokens[role]='Bearer '+r.body.accessToken
-}
-})
-const get=(path:string,role='VIEWER')=>http().get('/api/'+path).set('Authorization',tokens[role])
-test('JWT checks, rotation, replay and logout',async()=>{
-await auth('login').send({email:'viewer@example.com',password:'wrong'}).expect(401)
-await http().get('/api/auth/me').expect(401)
-for(const t of ['bad',new JwtService().sign({sub:1},{secret:process.env.JWT_SECRET,expiresIn:-1})])await http().get('/api/auth/me').set('Authorization','Bearer '+t).expect(401)
-expect((await get('auth/me').expect(200)).body).not.toHaveProperty('passwordHash')
-const login=await sign('ADMIN').expect(200)
-expect(login.headers['set-cookie'][0]).toMatch(/HttpOnly.*SameSite=Strict/)
-const a=cookieOf(login)
-await auth('refresh',a,'https://invalid.test').expect(403)
-const b=cookieOf(await auth('refresh',a).expect(200))
-expect(a).not.toBe(b)
-await auth('refresh',a).expect(401)
-await auth('refresh',b).expect(401)
-const c=cookieOf(await sign('VIEWER'))
-await auth('logout',c).expect(204)
-await auth('refresh',c).expect(401)
-})
-test('global summary and intersected filters for staff',async()=>{
-await http().get('/api/orders').expect(401)
-for(const role of Object.keys(tokens)){
-const {body}=await get('orders?stage=ON_HOLD&risk=LATE',role).expect(200)
-expect(body.summary).toEqual({TOTAL:12,OPEN:11,LATE:4,AT_RISK:4,ON_TRACK:3,COMPLETED:1})
-expect(body.matchedCount).toBe(1)
-expect(body.orders[0].reference).toBe('PT-1009')
-}
-expect((await get('orders/PT-1009')).body.dataQualityFlags).toHaveLength(1)
-await get('orders?risk=invalid').expect(400)
-expect((await get('orders?stage=DELIVERED&risk=LATE')).body.orders).toEqual([])
-await get('orders/PT-9999').expect(404)
-})
-import {transition} from './workflow'
-import {stages} from './calendar'
-import {rank} from './priority'
-test('official ranking and deterministic ties',async()=>{
-const orders=(await db.order.findMany()).map(view)
-const queue=rank([...orders].reverse())
-expect(queue.map(o=>o.reference)).toEqual([9,1,12,10,2,3,7,8,11,6].map(i=>'PT-'+(1000+i)))
-expect(queue[8]).toMatchObject({risk:'ON_TRACK',effectiveUrgencyDate:'2027-01-14'})
-expect(queue[0].dataQualityFlags).toHaveLength(1)
-expect(rank(orders.filter(o=>o.stage==='DELIVERED'))).toEqual([])
-expect(rank(orders.slice(0,2))).toHaveLength(2)
-for(const role of Object.keys(tokens))expect((await get('priorities',role).expect(200)).body).toEqual(queue)
-await get('priorities?limit=11').expect(400)
-expect((await get('priorities?limit=2')).body).toHaveLength(2)
-})
-test('only sequential changes and valid resume',()=>{
-for(const [i,stage] of stages.entries()){
-const o={stage,heldFrom:null}
-expect(transition(o,'advance')?.stage).toBe(i<4?stages[i+1]:undefined)
-expect(!!transition(o,'hold','x')).toBe(i<4)
-expect(transition(o,'resume')).toBeNull()
-expect(transition(o,'hold',' ')).toBeNull()
-}})
-const patch=(ref:string,a:string,expectedVersion:number,extra={},role='OPERATOR')=>http().patch('/api/orders/PT-'+ref+'/'+a).set('Authorization',tokens[role]).send({expectedVersion,...extra})
-test('guarded transitions, version conflicts, hold clock and actor snapshots',async()=>{
-await patch('1003','advance',0,{},'VIEWER').expect(403)
-await patch('1003','advance',0,{changedBy:'fake'}).expect(400)
-await patch('1003','advance',0,{newStage:'ISSUED'}).expect(400)
-await patch('1003','advance',0).expect(200)
-await patch('1003','advance',0).expect(409)
-await patch('1003','hold',1,{reason:' '}).expect(400)
-await patch('1003','hold',1,{reason:' missing page '}).expect(200)
-await patch('1003','advance',2).expect(409)
-expect((await patch('1003','resume',2).expect(200)).body).toMatchObject({stage:'DOCS_CHECKED',dueDate:'2027-01-12',version:3,heldFrom:null,holdReason:null})
-const events=(await get('orders/PT-1003/history')).body
-expect(events).toHaveLength(3)
-expect(events[1]).toMatchObject({reason:'missing page',changedBy:'OPERATOR',orderVersion:2})
-await patch('1005','advance',0).expect(409)
-await patch('1009','resume',0).expect(200)
-})
-test('failed audit insert rolls back update',async()=>{
-await db.$executeRawUnsafe("CREATE TRIGGER reject_event BEFORE INSERT ON OrderHistory BEGIN SELECT RAISE(ABORT,'test'); END")
-try{await patch('1001','advance',0).expect(503)
-expect((await get('orders/PT-1001')).body.version).toBe(0)
-expect((await get('orders/PT-1001/history')).body).toEqual([])
-}finally{await db.$executeRawUnsafe('DROP TRIGGER reject_event')}
-})
+import { hash } from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { JwtService } from "@nestjs/jwt";
+const origin = "http://127.0.0.1:5173",
+  password = randomBytes(16).toString("hex");
+process.env.JWT_SECRET = randomBytes(32).toString("hex");
+process.env.ORIGIN = origin;
+const auth = (path: string, cookie = "", site = origin) =>
+  http()
+    .post("/api/auth/" + path)
+    .set("Origin", site)
+    .set("Cookie", cookie)
+    .send({});
+const sign = (role: string) =>
+  auth("login").send({ email: role + "@example.com", password });
+const cookieOf = (r: request.Response) =>
+  String(r.headers["set-cookie"][0]).split(";")[0];
+const tokens: Record<string, string> = {};
+beforeAll(async () => {
+  const passwordHash = await hash(password, 4);
+  for (const role of ["ADMIN", "OPERATOR", "VIEWER"]) {
+    await db.user.create({
+      data: {
+        email: role.toLowerCase() + "@example.com",
+        displayName: role,
+        role,
+        passwordHash,
+      },
+    });
+    const r = await sign(role).expect(200);
+    tokens[role] = "Bearer " + r.body.accessToken;
+  }
+});
+const get = (path: string, role = "VIEWER") =>
+  http()
+    .get("/api/" + path)
+    .set("Authorization", tokens[role]);
+test("JWT checks, rotation, replay and logout", async () => {
+  await auth("login")
+    .send({ email: "viewer@example.com", password: "wrong" })
+    .expect(401);
+  await http().get("/api/auth/me").expect(401);
+  for (const t of [
+    "bad",
+    new JwtService().sign(
+      { sub: 1 },
+      { secret: process.env.JWT_SECRET, expiresIn: -1 },
+    ),
+  ])
+    await http()
+      .get("/api/auth/me")
+      .set("Authorization", "Bearer " + t)
+      .expect(401);
+  expect((await get("auth/me").expect(200)).body).not.toHaveProperty(
+    "passwordHash",
+  );
+  const login = await sign("ADMIN").expect(200);
+  expect(login.headers["set-cookie"][0]).toMatch(/HttpOnly.*SameSite=Strict/);
+  const a = cookieOf(login);
+  await auth("refresh", a, "https://invalid.test").expect(403);
+  const b = cookieOf(await auth("refresh", a).expect(200));
+  expect(a).not.toBe(b);
+  await auth("refresh", a).expect(401);
+  await auth("refresh", b).expect(401);
+  const c = cookieOf(await sign("VIEWER"));
+  await auth("logout", c).expect(204);
+  await auth("refresh", c).expect(401);
+});
+test("global summary and intersected filters for staff", async () => {
+  await http().get("/api/orders").expect(401);
+  for (const role of Object.keys(tokens)) {
+    const { body } = await get("orders?stage=ON_HOLD&risk=LATE", role).expect(
+      200,
+    );
+    expect(body.summary).toEqual({
+      TOTAL: 12,
+      OPEN: 11,
+      LATE: 4,
+      AT_RISK: 4,
+      ON_TRACK: 3,
+      COMPLETED: 1,
+    });
+    expect(body.matchedCount).toBe(1);
+    expect(body.orders[0].reference).toBe("PT-1009");
+  }
+  expect((await get("orders/PT-1009")).body.dataQualityFlags).toHaveLength(1);
+  await get("orders?risk=invalid").expect(400);
+  expect((await get("orders?stage=DELIVERED&risk=LATE")).body.orders).toEqual(
+    [],
+  );
+  await get("orders/PT-9999").expect(404);
+});
+import { transition } from "./workflow";
+import { stages } from "./calendar";
+import { rank } from "./priority";
+test("official ranking and deterministic ties", async () => {
+  const orders = (await db.order.findMany()).map(view);
+  const queue = rank([...orders].reverse());
+  expect(queue.map((o) => o.reference)).toEqual(
+    [9, 1, 12, 10, 2, 3, 7, 8, 11, 6].map((i) => "PT-" + (1000 + i)),
+  );
+  expect(queue[8]).toMatchObject({
+    risk: "ON_TRACK",
+    effectiveUrgencyDate: "2027-01-14",
+  });
+  expect(queue[0].dataQualityFlags).toHaveLength(1);
+  expect(rank(orders.filter((o) => o.stage === "DELIVERED"))).toEqual([]);
+  expect(rank(orders.slice(0, 2))).toHaveLength(2);
+  for (const role of Object.keys(tokens))
+    expect((await get("priorities", role).expect(200)).body).toEqual(queue);
+  await get("priorities?limit=11").expect(400);
+  expect((await get("priorities?limit=2")).body).toHaveLength(2);
+});
+test("only sequential changes and valid resume", () => {
+  for (const [i, stage] of stages.entries()) {
+    const o = { stage, heldFrom: null };
+    expect(transition(o, "advance")?.stage).toBe(
+      i < 4 ? stages[i + 1] : undefined,
+    );
+    expect(!!transition(o, "hold", "x")).toBe(i < 4);
+    expect(transition(o, "resume")).toBeNull();
+    expect(transition(o, "hold", " ")).toBeNull();
+  }
+});
+const patch = (
+  ref: string,
+  a: string,
+  expectedVersion: number,
+  extra = {},
+  role = "OPERATOR",
+) =>
+  http()
+    .patch("/api/orders/PT-" + ref + "/" + a)
+    .set("Authorization", tokens[role])
+    .send({ expectedVersion, ...extra });
+test("guarded transitions, version conflicts, hold clock and actor snapshots", async () => {
+  await patch("1003", "advance", 0, {}, "VIEWER").expect(403);
+  await patch("1003", "advance", 0, { changedBy: "fake" }).expect(400);
+  await patch("1003", "advance", 0, { newStage: "ISSUED" }).expect(400);
+  await patch("1003", "advance", 0).expect(200);
+  await patch("1003", "advance", 0).expect(409);
+  await patch("1003", "hold", 1, { reason: " " }).expect(400);
+  await patch("1003", "hold", 1, { reason: " missing page " }).expect(200);
+  await patch("1003", "advance", 2).expect(409);
+  expect((await patch("1003", "resume", 2).expect(200)).body).toMatchObject({
+    stage: "DOCS_CHECKED",
+    dueDate: "2027-01-12",
+    version: 3,
+    heldFrom: null,
+    holdReason: null,
+  });
+  const events = (await get("orders/PT-1003/history")).body;
+  expect(events).toHaveLength(3);
+  expect(events[1]).toMatchObject({
+    reason: "missing page",
+    changedBy: "OPERATOR",
+    orderVersion: 2,
+  });
+  await patch("1005", "advance", 0).expect(409);
+  await patch("1009", "resume", 0).expect(200);
+});
+test("failed audit insert rolls back update", async () => {
+  await db.$executeRawUnsafe(
+    "CREATE TRIGGER reject_event BEFORE INSERT ON OrderHistory BEGIN SELECT RAISE(ABORT,'test'); END",
+  );
+  try {
+    await patch("1001", "advance", 0).expect(503);
+    expect((await get("orders/PT-1001")).body.version).toBe(0);
+    expect((await get("orders/PT-1001/history")).body).toEqual([]);
+  } finally {
+    await db.$executeRawUnsafe("DROP TRIGGER reject_event");
+  }
+});
 
-test('admin-only safe summaries, employee lifecycle and revocation',async()=>{
-for(const role of ['VIEWER','OPERATOR'])for(const path of ['admin/users','admin/quarantine'])await get(path,role).expect(403)
-const q=await get('admin/quarantine','ADMIN').expect(200)
-expect(q.body).toHaveLength(3)
-expect(q.body[0]).not.toHaveProperty('payload')
-const users=(await get('admin/users','ADMIN')).body
-expect(users[0]).not.toHaveProperty('passwordHash')
-const edit=(id:number,data:object)=>http().patch('/api/admin/users/'+id).set('Authorization',tokens.ADMIN).send(data)
-await edit(users[0].id,{active:false}).expect(409)
-await edit(users[0].id,{role:'VIEWER'}).expect(409)
-const create=(extra={})=>http().post('/api/admin/users').set('Authorization',tokens.ADMIN).send({email:'New@Example.com',role:'VIEWER',displayName:'New staff',password,...extra})
-await create({password:'short'}).expect(400)
-await create({role:'OWNER'}).expect(400)
-const {body}=await create().expect(201)
-expect(body).not.toHaveProperty('passwordHash')
-await create().expect(409)
-const old=await sign('new').expect(200)
-await edit(body.id,{role:'OPERATOR'}).expect(200)
-await auth('refresh',cookieOf(old)).expect(401)
-const fresh=await sign('new').expect(200)
-await edit(body.id,{active:false}).expect(200)
-await sign('new').expect(401)
-await auth('refresh',cookieOf(fresh)).expect(401)
-await http().get('/api/orders').set('Authorization','Bearer '+fresh.body.accessToken).expect(401)
-await edit(body.id,{active:true}).expect(200)
-await sign('new').expect(200)
-})
+test("admin-only safe summaries, employee lifecycle and revocation", async () => {
+  for (const role of ["VIEWER", "OPERATOR"])
+    for (const path of ["admin/users", "admin/quarantine"])
+      await get(path, role).expect(403);
+  const q = await get("admin/quarantine", "ADMIN").expect(200);
+  expect(q.body).toHaveLength(3);
+  expect(q.body[0]).not.toHaveProperty("payload");
+  const users = (await get("admin/users", "ADMIN")).body;
+  expect(users[0]).not.toHaveProperty("passwordHash");
+  const edit = (id: number, data: object) =>
+    http()
+      .patch("/api/admin/users/" + id)
+      .set("Authorization", tokens.ADMIN)
+      .send(data);
+  await edit(users[0].id, { active: false }).expect(409);
+  await edit(users[0].id, { role: "VIEWER" }).expect(409);
+  const create = (extra = {}) =>
+    http()
+      .post("/api/admin/users")
+      .set("Authorization", tokens.ADMIN)
+      .send({
+        email: "New@Example.com",
+        role: "VIEWER",
+        displayName: "New staff",
+        password,
+        ...extra,
+      });
+  await create({ password: "short" }).expect(400);
+  await create({ role: "OWNER" }).expect(400);
+  const { body } = await create().expect(201);
+  expect(body).not.toHaveProperty("passwordHash");
+  await create().expect(409);
+  const old = await sign("new").expect(200);
+  await edit(body.id, { role: "OPERATOR" }).expect(200);
+  await auth("refresh", cookieOf(old)).expect(401);
+  const fresh = await sign("new").expect(200);
+  await edit(body.id, { active: false }).expect(200);
+  await sign("new").expect(401);
+  await auth("refresh", cookieOf(fresh)).expect(401);
+  await http()
+    .get("/api/orders")
+    .set("Authorization", "Bearer " + fresh.body.accessToken)
+    .expect(401);
+  await edit(body.id, { active: true }).expect(200);
+  await sign("new").expect(200);
+});
+test("concurrent advance can commit only once", async () => {
+  const results = await Promise.all([
+    patch("1006", "advance", 0),
+    patch("1006", "advance", 0),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await get("orders/PT-1006/history")).body).toHaveLength(1);
+});
+test("expired refresh, unauthenticated mutation, unknown fields", async () => {
+  const login = await sign("VIEWER");
+  await db.refreshSession.updateMany({ data: { expiresAt: new Date(0) } });
+  await auth("refresh", cookieOf(login)).expect(401);
+  await http()
+    .patch("/api/orders/PT-1002/advance")
+    .send({ expectedVersion: 0 })
+    .expect(401);
+  await patch("1002", "advance", 0, { stage: "DELIVERED" }).expect(400);
+  await patch("1002", "hold", 0, { reason: "a".repeat(501) }).expect(400);
+});
