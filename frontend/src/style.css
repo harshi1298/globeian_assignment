@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@theme {--color-primary:#00665c;--color-primary-foreground:white;--color-card:white;--color-input:#bdccce;--color-border:#dce4e6;--color-background:white;--color-muted-foreground:#657585;--color-ring:#16867a;}
+body{background:#f4f7f7;color:#152c39;font:15px/1.55 "Segoe UI",sans-serif}
+header{background:#102f3d;color:white}
+nav,main{width:min(1150px,92%);margin:auto}
+nav,.row{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+nav{padding:18px 0;font-size:14px}
+.brand{margin-right:auto;font-size:22px;letter-spacing:-1px;font-weight:750;display:flex;gap:8px;align-items:center}
+.brand svg{color:#7fe4c6}
+main{padding:42px 0}
+.entry{max-width:840px;margin:8vh auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:50px;align-items:center}
+h1{font-size:clamp(30px,4vw,46px);line-height:1.1;letter-spacing:-.045em;font-weight:700;margin:10px 0 22px}
+small{color:#007366;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.13em}
+p{color:#536673;margin:6px 0}
+[data-slot=card]{padding:26px;border:1px solid #d9e4e5;background:white}
+form,label{display:grid;gap:18px}
+label{font-size:14px;font-weight:600;gap:6px}
+button:enabled,a{cursor:pointer}
+a:hover{text-decoration:underline}
+[role=alert]{color:#aa2b31}
+[role=status]{background:#e3f6ec;color:#006452;padding:15px;border-radius:10px}

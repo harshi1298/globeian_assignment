@@ -12,7 +12,7 @@ beforeAll(async()=>{
 for(const sql of readFileSync('prisma/migrations/20261229212050_initial/migration.sql','utf8').split(';'))if(sql.trim())await db.$executeRawUnsafe(sql)
 await ingest(db,rows)
 })
-afterAll(async()=>{await db.$disconnect();rmSync(folder,{recursive:true,force:true})})
+afterAll(async()=>{await app.close();await db.$disconnect();rmSync(folder,{recursive:true,force:true})})
 test('calendar boundaries',()=>{
 for(const d of [8,9,10])expect(plus('2027-01-'+String(d).padStart(2,'0'),1)).toBe('2027-01-11')
 expect(plus('2026-12-31',1)).toBe('2027-01-01')
@@ -32,3 +32,22 @@ for(let i=0;i<2;i++)await ingest(db,[null,{...rows[0],customerName:'Conflict'},{
 expect(await db.importQuarantine.count()).toBe(3)
 expect(await db.order.count()).toBe(12)
 })
+import request from 'supertest'
+import {NestFactory} from '@nestjs/core'
+import {App,configure} from './app'
+import type {INestApplication} from '@nestjs/common'
+let app:INestApplication
+const http=()=>request(app.getHttpServer())
+beforeAll(async()=>{app=configure(await NestFactory.create(App,{logger:false}));await app.init()})
+
+test('private pair lookup and normalized email',async()=>{
+const lookup=(reference:string,email:string)=>http().post('/api/tracking').send({reference,email})
+for(const i of [2,3,6,7,8]){
+const res=await lookup(rows[i].reference.toLowerCase(),rows[i].email.trim().toLowerCase()).expect(200).expect('Cache-Control','no-store')
+expect(Object.keys(res.body).sort()).toEqual(['reference','service','status','targetDate'])
+expect(res.body.reference).toBe(rows[i].reference)
+}
+expect((await lookup('PT-9999',rows[0].email).expect(404)).body).toEqual((await lookup('PT-1001',rows[1].email).expect(404)).body)
+await lookup('PT-1001','bad').expect(400)
+})
+
