@@ -122,3 +122,55 @@ test("administrator creates and deactivates staff and checks quarantine", async 
   await page.getByText("Quarantine", { exact: true }).click();
   await expect(page.getByText(/No quarantined/)).toBeVisible();
 });
+test("customer can recover after a dropped tracking request", async ({
+  page,
+}) => {
+  await page.goto(origin + "/track");
+  await page.getByLabel("Order reference").fill("PT-1003");
+  await page.getByLabel("Email address").fill("mei.tanaka@example.com");
+  await page.route(
+    "**/api/tracking",
+    (route) => route.abort("connectionfailed"),
+    { times: 1 },
+  );
+  await page.getByText("Check status").click();
+  await expect(page.getByRole("alert")).toContainText("Unable to connect");
+  await page.getByText("Check status").click();
+  await expect(page.getByRole("status")).toContainText("2027-01-12");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+test("empty filters and priority queue have readable recovery states", async ({
+  page,
+}) => {
+  await login(page, "viewer");
+  await page.getByLabel("Stage").selectOption("DELIVERED");
+  await page.getByLabel("Risk").selectOption("LATE");
+  await expect(page.getByText("No orders match these filters.")).toBeVisible();
+  await page.getByText("Clear filters").click();
+  await expect(page.locator("tbody tr")).toHaveCount(12);
+  await page.route("**/api/priorities", (route) => route.fulfill({ json: [] }));
+  await page.getByText("Priorities").click();
+  await expect(page.getByText("No open orders.")).toBeVisible();
+});
+test("a lost response after commit does not cause a second advance", async ({
+  page,
+}) => {
+  await login(page, "operator");
+  await page.getByText("PT-1002").click();
+  let attempts = 0;
+  await page.route("**/api/orders/PT-1002/advance", async (route) => {
+    attempts++;
+    const result = await route.fetch();
+    expect(result.status()).toBe(200);
+    await route.abort("connectionreset");
+  });
+  await page.getByText("Advance one stage").click();
+  await expect(page.getByRole("alert")).toContainText("may have been saved");
+  await expect(page.getByText("Advance one stage")).toHaveCount(0);
+  await page.getByText("Reload order").click();
+  await expect(
+    page.getByText("Advance · Documents checked → Submitted"),
+  ).toHaveCount(1);
+  await expect(page.getByText("Advance one stage")).toBeEnabled();
+  expect(attempts).toBe(1);
+});

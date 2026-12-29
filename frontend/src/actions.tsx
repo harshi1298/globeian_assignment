@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { useRef } from "react";
 import { api, client, message, session } from "./api";
 import { type Order, useRead, Wait, label } from "./orders";
@@ -24,9 +25,11 @@ export function Actions({ order: o }: { order: Order }) {
       api.patch(url + "/" + action, { expectedVersion: o.version, reason }),
     onSettled: () => client.invalidateQueries(),
   });
+  // A lost response can follow a successful commit. Never suggest a blind retry.
+  const uncertain = isAxiosError(change.error) && !change.error.response;
   return (
     <div className="grid gap-5 mt-5">
-      {user.role !== "VIEWER" && o.stage !== "DELIVERED" && (
+      {!uncertain && user.role !== "VIEWER" && o.stage !== "DELIVERED" && (
         <Card>
           <div className="row">
             {o.stage === "ON_HOLD" ? (
@@ -96,7 +99,17 @@ export function Actions({ order: o }: { order: Order }) {
           </dialog>
         </Card>
       )}
-      {change.error && <p role="alert">{message(change.error)}</p>}
+      {uncertain ? (
+        <Card>
+          <p role="alert">
+            We lost the response. The change may have been saved. Reload and
+            check the history before taking another action.
+          </p>
+          <Button onClick={() => window.location.reload()}>Reload order</Button>
+        </Card>
+      ) : (
+        change.error && <p role="alert">{message(change.error)}</p>
+      )}
       {change.isSuccess && <p role="status">Order updated.</p>}
       <Card>
         <h2>Change history</h2>
@@ -122,4 +135,3 @@ export function Actions({ order: o }: { order: Order }) {
     </div>
   );
 }
-

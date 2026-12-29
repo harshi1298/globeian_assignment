@@ -102,20 +102,25 @@ export class Orders {
   }
   async list(filter: Filter) {
     const all = await this.all();
-    const orders = all.filter(
-      (o) =>
+    const summary = {
+      TOTAL: all.length,
+      OPEN: 0,
+      LATE: 0,
+      AT_RISK: 0,
+      ON_TRACK: 0,
+      COMPLETED: 0,
+    };
+    const orders = all.filter((o) => {
+      summary[o.risk]++;
+      if (o.risk !== "COMPLETED") summary.OPEN++;
+      return (
         (!filter.stage || o.stage === filter.stage) &&
-        (!filter.risk || o.risk === filter.risk),
-    );
+        (!filter.risk || o.risk === filter.risk)
+      );
+    });
     return {
       businessDate: today,
-      summary: {
-        TOTAL: all.length,
-        OPEN: all.filter((o) => o.stage !== "DELIVERED").length,
-        ...Object.fromEntries(
-          risks.map((r) => [r, all.filter((o) => o.risk === r).length]),
-        ),
-      },
+      summary,
       matchedCount: orders.length,
       orders,
     };

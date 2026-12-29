@@ -34,17 +34,19 @@ export function configure(app: INestApplication) {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
-  app.use(
-    ["/api/tracking", "/api/auth/login"],
-    rateLimit({
-      windowMs: 60000,
-      limit: 30,
-      message: {
-        statusCode: 429,
-        message: "Too many requests. Try again in one minute.",
-      },
-    }),
-  );
+  for (const path of ["/api/tracking", "/api/auth/login"]) {
+    app.use(
+      path,
+      rateLimit({
+        windowMs: 60000,
+        limit: 30,
+        message: {
+          statusCode: 429,
+          message: "Too many requests. Try again in one minute.",
+        },
+      }),
+    );
+  }
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,

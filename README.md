@@ -80,7 +80,7 @@ Setup creates `backend/.env` from [the example](backend/.env.example). Restart t
 | JWT_SECRET | Randomly generated on first setup. Keep private. |
 | ACCESS_SECONDS | Defaults to 900 seconds. |
 
-Passwords use bcrypt at cost 12. The final implementation plan specifies a JWT access token and a random opaque refresh token. Only the refresh digest is stored server-side. A seven-day HttpOnly, SameSite=Strict cookie is scoped to /api/auth. Secure is off for local HTTP and enabled for HTTPS. Authentication POSTs require JSON and the configured Origin. Login and tracking are rate-limited. Rotating a refresh token consumes its predecessor transactionally. Replay revokes the family. Logout clears the browser session and revokes the family. An issued access JWT may remain valid until expiry. Protected requests recheck activation and role against SQLite. Role or activation changes revoke refresh sessions.
+Passwords use bcrypt at cost 12. The final implementation plan specifies a JWT access token and a random opaque refresh token. Only the refresh digest is stored server-side. A seven-day HttpOnly, SameSite=Strict cookie is scoped to /api/auth. Secure is off for local HTTP and enabled for HTTPS. Authentication POSTs require JSON and the configured Origin. Login and tracking each have an independent limit of 30 requests per IP per minute. Rotating a refresh token consumes its predecessor transactionally. Replay revokes the family. Logout clears the browser session and revokes the family. An issued access JWT may remain valid until expiry. Protected requests recheck activation and role against SQLite. Role or activation changes revoke refresh sessions.
 
 ## REST API
 
@@ -121,13 +121,28 @@ A held order may deserve follow-up, so it stays eligible. This can produce a bad
 
 | Command | Observed result on Windows |
 | --- | --- |
-| npm test | 13 Jest and Supertest tests passed, including fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
-| npm run test:browser | Four Chrome flows passed after the final history markup fix. Requires installed Google Chrome and free port 5188. |
+| npm test | 19 Jest and Supertest tests passed, including fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
+| npm run test:browser | Seven Chrome flows passed, including empty states, network recovery and a lost response after commit. Requires installed Google Chrome and free port 5188. |
 | npm run lint | Passed |
 | npm run build | Both TypeScript workspaces and the Vite bundle passed. Bundler warnings about ignored third-party use-client directives are nonfatal. |
 | npm audit | Zero reported vulnerabilities at verification. Root overrides pin patched deepmerge-ts and effect versions for Prisma configuration. |
 
 Both suites migrate disposable SQLite databases and remove them after testing. The browser suite uses headless Chrome, an ephemeral API port and its own generated employee passwords. The calendar was checked in India and America/Los_Angeles and with a changed reference date. The three startup commands also passed from a clean project copy.
+
+### Phase 7 reliability and performance
+
+[Backend checks](backend/src/reliability.spec.ts) cover an empty database, malformed and duplicate query fields, unauthenticated requests, forbidden employee writes and rate limiting. A simulated unavailable order table returns a generic 503 and recovers after restoration. The [transaction suite](backend/src/app.spec.ts) forces an audit failure and races two updates with the same version. Only one update can commit.
+
+[Chrome tests](e2e/portal.spec.cjs) interrupt a tracking request, then successfully retry it. A separate scenario drops an advance response after the server commits. The UI blocks further changes until reload and shows a warning. History contains exactly one advance.
+
+The performance test in npm test creates 40 synthetic open orders in a disposable database. Each authenticated endpoint receives one warm-up, 30 sequential requests and a burst of eight concurrent reads.
+
+| Endpoint | Median | 95th percentile | Eight concurrent reads, total |
+| --- | ---: | ---: | ---: |
+| GET /api/orders | 12.8 ms | 20.6 ms | 84.4 ms |
+| GET /api/priorities | 16.7 ms | 26.5 ms | 113.5 ms |
+
+These are local Windows observations from one run. The test flags a p95 of at least one second or a burst lasting five seconds. The API calculates the common two-working-day horizon once per configured date and counts statuses during filtering. This benchmark covers the assignment workload. It does not predict sustained production capacity. The security checks are targeted regression tests.
 
 ## Learning and AI disclosure
 

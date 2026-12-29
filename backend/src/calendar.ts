@@ -29,12 +29,13 @@ export function plus(s: string, n: number) {
   });
 }
 export const today = process.env.BUSINESS_DATE ?? "2027-01-11";
+const riskHorizon = plus(today, 2);
 export function risk(stage: string, due: string, date = today) {
   return stage === "DELIVERED"
     ? "COMPLETED"
     : due < date
       ? "LATE"
-      : due <= plus(date, 2)
+      : due <= (date === today ? riskHorizon : plus(date, 2))
         ? "AT_RISK"
         : "ON_TRACK";
 }
@@ -57,5 +58,5 @@ export function view(o: Order) {
       o.stage === "ON_HOLD" && !o.holdReason
         ? ["Missing original hold reason"]
         : [],
-  };
+  } as const;
 }
