@@ -63,7 +63,7 @@ test("mobile customer tracking clears private results on a mismatch", async ({
   await page.getByLabel("Order reference").fill("PT-1003");
   await page.getByLabel("Email address").fill("mei.tanaka@example.com");
   await page.getByText("Check status").click();
-  await expect(page.getByRole("status")).toContainText("2027-01-12");
+  await expect(page.getByRole("status")).toContainText("12 Jan 2027");
   await page.getByLabel("Order reference").fill("PT-1004");
   await page.getByText("Check status").click();
   await expect(page.getByRole("alert")).toContainText("Check your reference");
@@ -136,7 +136,7 @@ test("customer can recover after a dropped tracking request", async ({
   await page.getByText("Check status").click();
   await expect(page.getByRole("alert")).toContainText("Unable to connect");
   await page.getByText("Check status").click();
-  await expect(page.getByRole("status")).toContainText("2027-01-12");
+  await expect(page.getByRole("status")).toContainText("12 Jan 2027");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 test("empty filters and priority queue have readable recovery states", async ({
@@ -173,4 +173,15 @@ test("a lost response after commit does not cause a second advance", async ({
   ).toHaveCount(1);
   await expect(page.getByText("Advance one stage")).toBeEnabled();
   expect(attempts).toBe(1);
+});
+test("marking delivered needs confirmation", async ({ page }) => {
+  await login(page, "operator");
+  await page.getByText("PT-1010").click();
+  page.once("dialog", (d) => d.dismiss());
+  await page.getByText("Advance one stage").click();
+  await expect(page.getByText("No changes since import.")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByText("Advance one stage").click();
+  await expect(page.getByText("Advance · Issued → Delivered")).toBeVisible();
+  await expect(page.getByText("Advance one stage")).toHaveCount(0);
 });

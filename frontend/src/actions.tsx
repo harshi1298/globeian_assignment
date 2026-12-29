@@ -43,7 +43,14 @@ export function Actions({ order: o }: { order: Order }) {
               <>
                 <Button
                   disabled={change.isPending}
-                  onClick={() => change.mutate({ action: "advance" })}
+                  onClick={() => {
+                    // Stages never move backwards, so confirm the final one.
+                    if (
+                      o.stage !== "ISSUED" ||
+                      confirm("Mark as delivered? This cannot be undone.")
+                    )
+                      change.mutate({ action: "advance" });
+                  }}
                 >
                   Advance one stage
                 </Button>

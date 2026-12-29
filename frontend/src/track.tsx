@@ -4,6 +4,7 @@ import { Button } from "./button";
 import { Card } from "./card";
 import { Input } from "./input";
 import { Search } from "lucide-react";
+import { date } from "./orders";
 export function Track() {
   const q = useMutation({
     mutationFn: async (data: FormData) =>
@@ -59,7 +60,9 @@ export function Track() {
               {q.data.service} · {q.data.reference}
             </strong>
             <p>{q.data.status}</p>
-            {q.data.targetDate && <p>Service target · {q.data.targetDate}</p>}
+            {q.data.targetDate && (
+              <p>Service target · {date(q.data.targetDate)}</p>
+            )}
           </div>
         )}
       </Card>
