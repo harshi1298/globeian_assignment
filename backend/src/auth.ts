@@ -19,7 +19,7 @@ import { JwtService, JwtModule } from "@nestjs/jwt";
 import { Reflector } from "@nestjs/core";
 import { Request, Response } from "express";
 import { randomBytes, randomUUID } from "node:crypto";
-import { compare } from "bcryptjs";
+import { compare, hash } from "bcryptjs";
 import { IsEmail, IsString, Length } from "class-validator";
 import { Db } from "./db";
 import { normalize } from "./tracking";
@@ -116,6 +116,9 @@ function origin(req: Request) {
     throw new ForbiddenException();
 }
 const token = () => randomBytes(48).toString("base64url");
+// Unknown emails still pay for one bcrypt comparison, so response time
+// does not reveal which accounts exist.
+const decoyHash = hash(randomUUID(), 12);
 @Controller("auth")
 export class Auth {
   constructor(
@@ -147,11 +150,11 @@ export class Auth {
     const account = await this.db.user.findUnique({
       where: { email: input.email },
     });
-    if (
-      !account?.active ||
-      Buffer.byteLength(input.password) > 72 ||
-      !(await compare(input.password, account.passwordHash))
-    )
+    const matches = await compare(
+      input.password,
+      account?.passwordHash ?? (await decoyHash),
+    );
+    if (!account?.active || !matches || Buffer.byteLength(input.password) > 72)
       throw new UnauthorizedException("Invalid email or password.");
     const raw = token(),
       familyId = randomUUID();
