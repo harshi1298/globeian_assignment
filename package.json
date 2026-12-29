@@ -1,0 +1,24 @@
+{
+  "name": "papertrail",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.cjs",
+    "test": "npm test -w backend",
+    "build": "npm run build --workspaces",
+    "dev": "concurrently -k \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "verify:dev": "npm test && npm run build && npm run dev",
+    "lint": "eslint backend/src frontend/src"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "concurrently": "^9",
+    "prettier": "^3",
+    "eslint": "^9",
+    "typescript-eslint": "^8",
+    "@types/node": "^22"
+  }
+}
