@@ -1,11 +1,14 @@
+import cookieParser from 'cookie-parser'
+import {AuthModule} from './auth'
 import {Module,Controller,Get,INestApplication,ValidationPipe,HttpException,ArgumentsHost} from '@nestjs/common'
 import {Database} from './db'
 import {Tracking} from './tracking'
 import {rateLimit} from 'express-rate-limit'
 import type {Request,Response,NextFunction} from 'express'
 @Controller() class Health{@Get('health') ready(){return {ok:true}}}
-@Module({imports:[Database],controllers:[Health,Tracking]}) export class App{}
+@Module({imports:[Database,AuthModule],controllers:[Health,Tracking]}) export class App{}
 export function configure(app:INestApplication){
+app.use(cookieParser())
 app.setGlobalPrefix('api')
 app.use((_req:Request,res:Response,next:NextFunction)=>{res.setHeader('Cache-Control','no-store');next()})
 app.use(['/api/tracking','/api/auth/login'],rateLimit({windowMs:60000,limit:30,message:{statusCode:429,message:'Too many requests. Try again in one minute.'}}))

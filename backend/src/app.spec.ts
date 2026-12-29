@@ -51,3 +51,39 @@ expect((await lookup('PT-9999',rows[0].email).expect(404)).body).toEqual((await 
 await lookup('PT-1001','bad').expect(400)
 })
 
+import {hash} from 'bcryptjs'
+import {randomBytes} from 'node:crypto'
+import {JwtService} from '@nestjs/jwt'
+const origin='http://127.0.0.1:5173',password=randomBytes(16).toString('hex')
+process.env.JWT_SECRET=randomBytes(32).toString('hex')
+process.env.ORIGIN=origin
+const auth=(path:string,cookie='',site=origin)=>http().post('/api/auth/'+path).set('Origin',site).set('Cookie',cookie).send({})
+const sign=(role:string)=>auth('login').send({email:role+'@example.com',password})
+const cookieOf=(r:request.Response)=>String(r.headers['set-cookie'][0]).split(';')[0]
+const tokens:Record<string,string>={}
+beforeAll(async()=>{
+const passwordHash=await hash(password,4)
+for(const role of ['ADMIN','OPERATOR','VIEWER']){
+await db.user.create({data:{email:role.toLowerCase()+'@example.com',displayName:role,role,passwordHash}})
+const r=await sign(role).expect(200)
+tokens[role]='Bearer '+r.body.accessToken
+}
+})
+const get=(path:string,role='VIEWER')=>http().get('/api/'+path).set('Authorization',tokens[role])
+test('JWT checks, rotation, replay and logout',async()=>{
+await auth('login').send({email:'viewer@example.com',password:'wrong'}).expect(401)
+await http().get('/api/auth/me').expect(401)
+for(const t of ['bad',new JwtService().sign({sub:1},{secret:process.env.JWT_SECRET,expiresIn:-1})])await http().get('/api/auth/me').set('Authorization','Bearer '+t).expect(401)
+expect((await get('auth/me').expect(200)).body).not.toHaveProperty('passwordHash')
+const login=await sign('ADMIN').expect(200)
+expect(login.headers['set-cookie'][0]).toMatch(/HttpOnly.*SameSite=Strict/)
+const a=cookieOf(login)
+await auth('refresh',a,'https://invalid.test').expect(403)
+const b=cookieOf(await auth('refresh',a).expect(200))
+expect(a).not.toBe(b)
+await auth('refresh',a).expect(401)
+await auth('refresh',b).expect(401)
+const c=cookieOf(await sign('VIEWER'))
+await auth('logout',c).expect(204)
+await auth('refresh',c).expect(401)
+})
