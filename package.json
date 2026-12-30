@@ -12,7 +12,9 @@
     "dev": "concurrently -k \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "verify:dev": "npm test && npm run build && npm run dev",
     "lint": "eslint backend/src frontend/src",
-    "test:browser": "npm run build && playwright test"
+    "test:browser": "npm run build && playwright test",
+    "build:deploy": "cd backend && prisma generate && cd .. && npm run build",
+    "start": "cd backend && prisma migrate deploy && node dist/seed.js && node dist/main.js"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

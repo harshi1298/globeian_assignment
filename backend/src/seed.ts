@@ -9,7 +9,7 @@ const db = new Db();
 async function seed() {
   plus(today, 0);
   await ingest(db, JSON.parse(readFileSync("../data/orders.json", "utf8")));
-  const file = "demo.local";
+  const file = process.env.DEMO_FILE ?? "demo.local";
   if (!existsSync(file))
     writeFileSync(
       file,
