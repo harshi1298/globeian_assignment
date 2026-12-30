@@ -112,28 +112,15 @@ main a {
   color: #00665c;
   font-weight: 650;
 }
-.metrics {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-}
-.metrics [data-slot="card"] {
-  padding: 16px;
-  gap: 3px;
-}
-.metrics b {
-  font-size: 30px;
-}
-select,
-.gridbox {
-  border: 1px solid #d5e1e1;
+select {
+  border: 1px solid #c8d6da;
   background: white;
-  border-radius: 10px;
-  padding: 8px 14px;
+  border-radius: 8px;
+  padding: 8px 12px;
 }
-.gridbox {
-  padding: 0;
-  overflow: auto;
+:focus-visible {
+  outline: 3px solid #017d73;
+  outline-offset: 3px;
 }
 table {
   width: 100%;
@@ -146,8 +133,7 @@ th {
   border-bottom: 1px solid #edf1f2;
 }
 th,
-dt,
-.metrics span {
+dt {
   font-size: 13px;
   color: #567;
 }
@@ -176,7 +162,11 @@ tbody tr:hover {
   color: #066853;
   --tone: #dff7ee;
 }
-.pill:is(.LATE, .AT_RISK, .ON_TRACK) {
+.COMPLETED {
+  color: #415672;
+  --tone: #e9eff7;
+}
+.pill {
   background: var(--tone);
 }
 h2 {

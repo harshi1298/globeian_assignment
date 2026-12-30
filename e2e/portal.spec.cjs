@@ -75,7 +75,7 @@ test("viewer filters, read-only, cookie refresh and logout", async ({
   await login(page, "viewer");
   await page.reload();
   await page.getByLabel("Stage").selectOption("ON_HOLD");
-  await page.getByLabel("Risk").selectOption("LATE");
+  await page.getByRole("button", { name: /^Late / }).click();
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.getByText("PT-1009").click();
   await expect(page.getByText(/Missing original hold reason/)).toBeVisible();
@@ -86,6 +86,45 @@ test("viewer filters, read-only, cookie refresh and logout", async ({
   await page.getByText("Sign out").click();
   await expect(page.getByLabel("Work email")).toBeVisible();
 });
+test("risk buttons, search and sorting keep order results understandable on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await login(page, "viewer");
+  const late = page.getByRole("button", { name: /^Late / });
+  await late.focus();
+  await page.keyboard.press("Space");
+  await expect(page).toHaveURL(/risk=LATE/);
+  await expect(late).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("4 results")).toBeVisible();
+  await page.getByLabel("Stage", { exact: true }).selectOption("ON_HOLD");
+  await expect(page.getByText("1 result", { exact: true })).toBeVisible();
+  await expect(late).toContainText("4");
+  await page.reload();
+  await expect(page.getByText("PT-1009")).toBeVisible();
+  await expect(late).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Remove filter On hold" }).click();
+  await late.click();
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(12);
+  const search = page.getByRole("searchbox");
+  await search.fill("priya");
+  await expect(rows).toHaveCount(2);
+  await expect(page).not.toHaveURL(/priya/i);
+  await search.fill("pt-1006");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Tom Becker");
+  await page.getByText("Clear filters").click();
+  await expect(rows).toHaveCount(12);
+  await expect(rows.first()).toContainText("PT-1005");
+  await page.getByRole("button", { name: /Sort by due date/ }).click();
+  await expect(rows.first()).toContainText("PT-1011");
+  await expect(page).toHaveURL(/sort=desc/);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});
+
 test("operator advances, pauses and restores with history", async ({
   page,
 }) => {
@@ -144,7 +183,7 @@ test("empty filters and priority queue have readable recovery states", async ({
 }) => {
   await login(page, "viewer");
   await page.getByLabel("Stage").selectOption("DELIVERED");
-  await page.getByLabel("Risk").selectOption("LATE");
+  await page.getByRole("button", { name: /^Late / }).click();
   await expect(page.getByText("No orders match these filters.")).toBeVisible();
   await page.getByText("Clear filters").click();
   await expect(page.locator("tbody tr")).toHaveCount(12);
