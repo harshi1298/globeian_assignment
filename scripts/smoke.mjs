@@ -7,21 +7,21 @@ const api = spawn(process.execPath, ["dist/main.js"], {
 const web = await createServer({ root: "frontend" });
 try {
   await web.listen();
+  // Wait for Nest before asking Vite to proxy the first request.
   for (let i = 0; i < 40; i++) {
-    await new Promise((r) => setTimeout(r, 250));
-    const res = await fetch("http://127.0.0.1:5173/api/health").catch(
+    if (api.exitCode !== null) throw Error("API exited during startup");
+    const ready = await fetch("http://127.0.0.1:3000/api/health").catch(
       () => null,
     );
-    if (
-      res?.ok &&
-      (await res.json()).ok &&
-      (await fetch("http://127.0.0.1:5173/track")).ok
-    ) {
-      console.log("Web and proxied API ready");
-      break;
-    }
-    if (i === 39) throw Error("Startup failed");
+    if (ready?.ok) break;
+    if (i === 39) throw Error("API did not start within 10 seconds");
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
+  const health = await fetch("http://127.0.0.1:5173/api/health");
+  if (!health.ok || !(await health.json()).ok) throw Error("API proxy failed");
+  const tracking = await fetch("http://127.0.0.1:5173/track");
+  if (!tracking.ok) throw Error("Tracking page failed");
+  console.log("Web and proxied API ready");
 } finally {
   api.kill();
   await web.close();
