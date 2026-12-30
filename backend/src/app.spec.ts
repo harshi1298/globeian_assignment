@@ -256,17 +256,32 @@ test("guarded transitions, version conflicts, hold clock and actor snapshots", a
     "DOCS_CHECKED",
   );
 });
-test("failed audit insert rolls back update", async () => {
+test("failed audit insert rolls back update so version zero can be retried once", async () => {
   await db.$executeRawUnsafe(
     "CREATE TRIGGER reject_event BEFORE INSERT ON OrderHistory BEGIN SELECT RAISE(ABORT,'test'); END",
   );
   try {
     await patch("1001", "advance", 0).expect(503);
-    expect((await get("orders/PT-1001")).body.version).toBe(0);
+    expect((await get("orders/PT-1001")).body).toMatchObject({
+      version: 0,
+      stage: "SUBMITTED",
+    });
     expect((await get("orders/PT-1001/history")).body).toEqual([]);
   } finally {
     await db.$executeRawUnsafe("DROP TRIGGER reject_event");
   }
+
+  // The failed attempt left the original version available. A success consumes it.
+  const retry = await patch("1001", "advance", 0).expect(200);
+  expect(retry.body).toMatchObject({ version: 1, stage: "ISSUED" });
+  await patch("1001", "advance", 0).expect(409);
+  expect((await get("orders/PT-1001/history")).body).toMatchObject([
+    { previousStage: "SUBMITTED", newStage: "ISSUED", orderVersion: 1 },
+  ]);
+  expect((await get("orders/PT-1001")).body).toMatchObject({
+    version: 1,
+    stage: "ISSUED",
+  });
 });
 
 test("admin-only safe summaries, employee lifecycle and revocation", async () => {
