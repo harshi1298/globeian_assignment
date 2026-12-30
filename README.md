@@ -2,15 +2,7 @@
 
 On 11 January 2027, four of the eleven open orders are late. One of them, **PT-1009**, is on hold without a recorded reason. PaperTrail shows the operations team what needs attention, what they can do next and what changed. Customers can check their own service target without seeing internal notes.
 
-**[Watch the narrated walkthrough (3:40)](PaperTrail-submission.mp4)** · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
-
-| Start | What to look for |
-| --- | --- |
-| 0:00 | Filter the queue to see why PT-1009 is late while its workflow is paused. |
-| 1:02 | Advance, hold and resume PT-1003. The deadline stays fixed and all three events appear in history. |
-| 1:42 | Look up PT-1009 as a customer. The status explains the missed target without sharing the hold reason. |
-| 2:09 | See why PT-1009 ranks tenth and two similar orders keep separate references. |
-| 2:46 | Follow [the version check and transaction](backend/src/orders.ts#L68-L98). [Reproduce the rollback](EXPERIMENTS.md) when an audit insert fails. |
+**[Watch the narrated walkthrough (3:40)](https://cdn.jsdelivr.net/gh/harshi1298/globeian_assignment@a14e992/PaperTrail-submission.mp4)** · [MP4 file](PaperTrail-submission.mp4) · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
 
 ## Run locally
 
@@ -29,6 +21,16 @@ Wait for Nest to start, then open [PaperTrail](http://127.0.0.1:5173/). Use the 
 - **Stop** with Ctrl+C. After setup, `npm run dev` restarts both services. Stop them before installing packages or regenerating Prisma on Windows.
 
 Setup generates a local secret, generates the Prisma client, deploys the committed migration, imports [the original orders](data/orders.json) and creates demo accounts. A repeat run preserves changed orders and existing passwords. Keep the credential file with its database. Regenerating it alone cannot reset passwords. The verification command runs the isolated Jest suite, type-checks and builds both workspaces, then starts the servers only on success.
+
+### Walkthrough chapters
+
+| Start | What to look for |
+| --- | --- |
+| 0:00 | Filter the queue to see why PT-1009 is late while its workflow is paused. |
+| 1:02 | Advance, hold and resume PT-1003. The deadline stays fixed and all three events appear in history. |
+| 1:42 | Look up PT-1009 as a customer. The status explains the missed target without sharing the hold reason. |
+| 2:09 | See why PT-1009 ranks tenth and two similar orders keep separate references. |
+| 2:46 | Follow [the version check and transaction](backend/src/orders.ts#L68-L98). [Reproduce the rollback](EXPERIMENTS.md) when an audit insert fails. |
 
 ### First-run checks
 
@@ -158,7 +160,7 @@ A failure case is an overdue hold that a quick phone call could resolve. Ten unb
 
 ## Learning and AI disclosure
 
-**Time spent** was approximately **7 hours** in total.
+I spent approximately **7 hours** on PaperTrail.
 
 ### My decisions and the walkthrough
 
