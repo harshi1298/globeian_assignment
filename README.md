@@ -2,7 +2,7 @@
 
 On 11 January 2027, four of the eleven open orders are late. One of them, **PT-1009**, is on hold without a recorded reason. PaperTrail shows the operations team what needs attention, what they can do next and what changed. Customers can check their own service target without seeing internal notes.
 
-**[Watch the narrated walkthrough (3:39)](https://cdn.jsdelivr.net/gh/harshi1298/globeian_assignment@a14e992/PaperTrail-submission.mp4)** · [MP4 file](PaperTrail-submission.mp4) · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
+**[Watch the narrated walkthrough (3:39)](https://cdn.jsdelivr.net/gh/harshi1298/globeian_assignment@b39865f/PaperTrail-submission.mp4)** · [MP4 file](PaperTrail-submission.mp4) · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
 
 ## Run locally
 
