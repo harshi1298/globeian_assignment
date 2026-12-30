@@ -390,6 +390,7 @@ test("both possible duplicates stay accessible and the customer never sees the w
     );
   }
   await page.getByText("PT-1007").click();
+  await expect(page.getByText(/^PT-1007 ·/)).toBeVisible();
   await expect(flags).toBeVisible();
   await page.getByRole("link", { name: "Priorities" }).click();
   for (const ref of ["PT-1007", "PT-1008"]) {
@@ -398,6 +399,7 @@ test("both possible duplicates stay accessible and the customer never sees the w
     ).toContainText("Possible duplicate");
   }
   await page.getByRole("link", { name: /PT-1008/ }).click();
+  await expect(page.getByText(/^PT-1008 ·/)).toBeVisible();
   await expect(flags).toBeVisible();
   await page.getByRole("link", { name: "Track an order" }).click();
   await page.getByLabel("Order reference").fill("PT-1008");
