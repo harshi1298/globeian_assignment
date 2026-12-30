@@ -1,6 +1,35 @@
 # Post-build experiments
 
-Codex recorded these predictions after the first implementation and before running the five changes. The candidate can repeat them and compare observations. These are assisted checks, not evidence of unaided authorship.
+At the candidate’s request, Codex [recorded predictions](https://github.com/harshi1298/globeian_assignment/commit/1ecb49f), ran five isolated experiments and [recorded the outcomes](https://github.com/harshi1298/globeian_assignment/commit/c925b0d). The follow-up below runs on the submitted code without changing any application files.
+
+## Try it · Can the operator retry?
+
+PT-1001 is **Submitted** at version **0**. An operator tries to advance it. The order update succeeds inside a transaction, then the database rejects the history entry. Predict the stored stage, version and number of events. What should happen if the operator refreshes, retries after the fault clears, then resends that same request?
+
+After the standard setup, run these three tests from the repository root. Each case uses a [temporary SQLite database](backend/src/test-app.ts).
+
+```powershell
+npm.cmd test -w backend -- -t "failed audit insert|concurrent advance|guarded transitions"
+```
+
+<details>
+<summary>Compare your prediction with the three passing tests</summary>
+
+The [rollback test](backend/src/app.spec.ts#L259-L285) creates a SQLite trigger that rejects the history insert. It reads the order through the API, removes the trigger and tries the original request twice.
+
+| Request for PT-1001 | HTTP response | Stored stage | Version | Events |
+| --- | --- | --- | ---: | ---: |
+| Advance with version 0 while the trigger rejects inserts | 503 | Submitted | 0 | 0 |
+| Advance with version 0 after recovery | 200 | Issued | 1 | 1 |
+| Repeat the same version 0 request | 409 | Issued | 1 | 1 |
+
+The [transaction](backend/src/orders.ts#L46-L76) covers the update and the history insert. In E3, moving the insert outside the transaction still produced **503**. The next assertion failed with **Expected 0, received 1**. A test that checked only the HTTP status would have passed in both versions.
+
+The [concurrency test](backend/src/app.spec.ts#L334-L341) sends two advances for PT-1006 together. Only one succeeds. The [role test](backend/src/app.spec.ts#L225-L234) shows that a viewer with the correct version still gets 403. The transaction controls which writes commit together, the version decides whether a request is current, and the guard decides who may make it.
+
+</details>
+
+**What if the browser loses the reply?** The [Chrome scenario](e2e/portal.spec.cjs#L155) lets the server commit before dropping the response. A retry using the next version could accidentally advance a second stage. PaperTrail asks staff to reload and check history first. The same advice applies whenever the result is uncertain.
 
 ## Predictions
 
@@ -27,3 +56,18 @@ The unmodified reviewed build passed 24 Jest tests and eight Chrome flows. Each 
 | E5 | Computed background changed from rgb(0, 102, 92) to rgb(124, 58, 237). The same PT-1003 lookup passed both times. | The component variant lives in frontend/src/button.tsx. Changing that local style left the API result alone. |
 
 The intentional failures above are measurement evidence. No weakened control is part of the submitted application.
+
+## Checking generated Prisma types
+
+Codex checked these four calls with the workspace TypeScript compiler after Prisma generation. The checks ran in memory with strict typing and no emitted JavaScript. No query reached SQLite.
+
+```ts
+import type { PrismaClient } from "@prisma/client";
+declare const db: PrismaClient;
+db.order.findMany({ select: { receivedOn: true } }); // Compiles
+db.order.findMany({ select: { dueDate: true } });    // TS2353
+db.order.findMany({ where: { stage: "TYPO" } });    // Compiles
+db.order.findMany({ where: { version: "1" } });     // TS2322
+```
+
+The [schema](backend/prisma/schema.prisma#L8-L25) defines `receivedOn` and an integer `version`. It has no `dueDate` column. The [calendar view](backend/src/calendar.ts) adds that field for the API. A stage is stored as a string, so the compiler accepts any spelling. [The importer](backend/src/import.ts) checks the list of valid names. Changing the stage type to a closed set in the schema would make the allowed names available to generated queries. The workflow would still need to decide whether the next stage is reachable from the current one.

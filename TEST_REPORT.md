@@ -19,6 +19,9 @@ Jest measured **95.80% statements, 87.84% branches, 98.57% functions and 96.92% 
 
 ## Failures and corrective evidence
 
+- [Audit recovery](backend/src/app.spec.ts#L259-L285) now checks the stage, version and event count after a failed insert, a successful retry and a replay. The sequence was 503, 200, 409. The [three focused tests](EXPERIMENTS.md) passed after enabling local loopback connections. Lint and all 26 tests then passed with seed 217. This extends an existing test. The nine browser flows were run on the same application code before the test extension.
+- A [compile-only check](EXPERIMENTS.md#checking-generated-prisma-types) verified which errors Prisma's generated types detect. It is separate from the Jest count.
+
 - The initial baseline passed 19 Jest and seven Chrome tests. After adding logout and promotion checks and shuffling with seed 217, four tests failed. Retired credentials were accepted twice. Two fixture checks observed a previous test’s edits. Checking the session family and creating a fresh SQLite database for every Jest case fixed all four failures.
 - After applying the review changes, a missing local Jest executable prevented startup. Reinstalling from the lockfile resolved it. The intermediate result was 24 Jest tests and eight Chrome tests.
 - The new late-status assertion initially received false for PT-1009. The fix uses the existing risk calculation. The Chrome test verifies that a subsequent on-time lookup clears the notice. The final import test checks that accepted references fit the public lookup contract.

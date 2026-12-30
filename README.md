@@ -2,7 +2,9 @@
 
 PaperTrail helps document-service staff decide what to work on today. Staff can see service deadlines, prioritize ten open orders and change stages with an audit trail. Customers get a separate status lookup without staff notes or internal risk scores.
 
-[Watch the four-minute walkthrough](PaperTrail-demo.mp4) · [Timed script](DEMO_SCRIPT.md) · [Experiment notes](EXPERIMENTS.md) · [Test report](TEST_REPORT.md)
+[Watch the four-minute walkthrough](PaperTrail-demo.mp4) · [Timed script](DEMO_SCRIPT.md) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
+
+For a quick review, follow **PT-1009** from the staff queue at 0:25 to the customer view at 1:55. The same order tells staff that a hold reason is missing and tells the customer that the target has passed. At 3:00 the walkthrough follows an order change into [the transaction](backend/src/orders.ts#L46-L76). [Try the failure case](EXPERIMENTS.md) to see what happens when history cannot be saved.
 
 The silent video uses captioned captures from the working application. The order-change transaction walkthrough starts at 3:00.
 
@@ -110,8 +112,16 @@ Errors contain statusCode and message. Common statuses are 400 for invalid input
 - The receipt date is day zero. Count Monday through Friday, including weekday public holidays. Police certificates take 10 working days, apostilles 7 and fingerprinting 3. date-fns uses UTCDate for calendar arithmetic to avoid timezone shifts.
 - An undelivered order is late after its due date, at risk from today through the next two working days, otherwise on track. Holds keep the original target. Delivered orders retain their historical due date and leave the open queue. For late open orders, customers see the original service date and a sentence explaining that the target has passed. Delivered orders and orders due today do not receive that warning.
 - Received → Documents checked → Submitted → Issued → Delivered. A nonterminal stage can be put on hold. Resume restores the saved stage and clears active hold details. The reference date controls stageSince, so resuming restarts the time-in-stage tie-break. Marking an order delivered asks for confirmation because stages never move backwards. Audit timestamps use the actual clock.
-- PT-1003 matches after email trimming and lowercasing. PT-1006 starts counting on Monday. PT-1007 and PT-1008 remain distinct. PT-1009 has a valid previous stage and a missing reason. Staff see a warning and can resume it. PT-1007 and PT-1008 look like a possible duplicate, but their references differ and nothing shows which is wrong, so both stay. I would ask operations before merging them.
+- PT-1003 matches after email trimming and lowercasing. PT-1006 starts counting on Monday.
 - Invalid identities, services, required dates, invalid workflow states and conflicting references go to quarantine. Reimporting the same source row does not duplicate diagnostics.
+
+### Decisions I confirmed
+
+| Case | Choice and consequence | What I would ask operations |
+| --- | --- | --- |
+| PT-1007 and PT-1008 look identical apart from reference | Keep both. Combining them could hide a real order. This costs two places in today's top ten. | What evidence would let staff merge two references safely? |
+| PT-1009 has no hold reason | Preserve the gap and flag it to staff. The saved stage makes resume possible. Require a reason for every new hold so the gap cannot recur through the API. | Who should verify that the blocker has cleared? |
+| PT-1011 is needed before its service target | Use 14 January to rank it and 22 January to judge lateness. This gives staff an earlier reminder without misreporting a missed promise. | Is the customer's date a firm commitment or a preference? |
 
 ## Part 2 — Choosing ten orders
 
@@ -148,29 +158,32 @@ These are local Windows observations from one run. The test flags a p95 of at le
 
 ## Learning and AI disclosure
 
-I reviewed the requirements, compared technical approaches and confirmed 25 design decisions, including the distinction between customer urgency and service risk. NestJS, Prisma, date-fns and shadcn/ui were new to me. I focused on NestJS and Prisma.
+### Why I chose Prisma
 
-Codex implemented most of the app and tests, including the late-order message, and prepared the captioned walkthrough. Claude reviewed the code and supplied fixes for request-body errors, login timing and delivery confirmation. AI also assisted with business research, planning, technical comparisons and documentation. The short intervals between commits reflect AI-assisted development. The submission history excludes private working documents.
+NestJS, Prisma, date-fns and shadcn/ui were new to me. I focused on NestJS and Prisma. Initially I was confused about what would change if I chose Prisma over TypeORM. Both could store an order in SQLite. I compared how each would describe the order, query it and make database access available to a NestJS service.
 
-### What the post-build experiments showed
+The difference clicked when I compared the starting point for each query. In the TypeORM approach I considered, I would define an entity class with decorators and inject its repository. With Prisma, I define [Order and OrderHistory](backend/prisma/schema.prisma#L8-L39) in a schema and generate a typed client. Nest injects [Db](backend/src/db.ts), which extends that client. I chose Prisma because I could trace a field from the schema to a query like [the versioned update](backend/src/orders.ts#L57-L61) and get compiler feedback when the two disagree.
 
-Codex ran the following experiments after implementation at my request. The results describe the checks performed on this project. They do not establish independent authorship.
+**Where the types stop.** In a follow-up compiler check, Codex could select `receivedOn` but got TS2353 for `dueDate`. That was a useful distinction for PaperTrail. Staff see both dates, yet only the receipt date is stored. [The calendar](backend/src/calendar.ts) calculates the target. A misspelled stage still compiled because the schema uses a string. The [importer](backend/src/import.ts) checks stage names and the [workflow](backend/src/workflow.ts) checks which changes are legal.
 
-**NestJS** — The API uses validation pipes for request shape and guards for permissions. Removing the whitelist settings was expected to let extra fields through. Three tests saw 200 instead of 400.  
-The confusing distinction was between authenticating a person and authorizing a change. Removing just the method restriction still rejected anonymous requests, but a signed-in viewer could advance an order. The class guard accepts all three roles.
+### What I decided and what AI did
 
-**Prisma** — Order changes and audit inserts share one transaction. Moving the insert outside it was expected to leave a partial update if history failed.  
-The forced failure left version 1 instead of 0. A version check prevents stale writes. The transaction prevents partial writes.
+I reviewed the requirements, compared technical approaches and confirmed 25 design decisions. [Three examples](#decisions-i-confirmed) show how those choices affect customers and staff. I requested the post-build experiments and the late-order explanation for customers.
 
-**date-fns** — The service clock counts weekdays after receipt. Friday, Saturday and Sunday receipts were all expected to start on Monday.  
-For 8–10 January, all three reached day one on 11 January and day three on 13 January. This also explains the Saturday fixture.
+Codex implemented most of the application and tests, including the late-order message, ran the checks and prepared the captioned walkthrough. Claude reviewed the code and supplied fixes for request-body errors, login timing and delivery confirmation. AI also helped with research, planning and documentation.
 
-**shadcn/ui** — The local Button component owns the default variant. Changing it was expected to affect presentation alone.  
-Chrome measured a change from teal to purple. The same lookup passed before and after. All temporary edits were restored.
+**A correction to the AI-generated tests.** The original tests passed in their usual order. Shuffling them with seed 217 exposed a shared database. One test could resume PT-1009 before another checked its missing hold reason. Each case now starts with a [separate SQLite database](backend/src/test-app.ts). The same shuffle passed all 26 tests.
 
-One correction to the AI output was test isolation. The tests passed in their original order, but a shuffled run showed that one case could resume a held order before another checked its original missing reason. Each Jest case now gets its own database.
+### What the experiments showed
 
-**Time estimate.** The implementation and first verification occupied roughly 45 minutes of tool-assisted session time, followed by separate review and experiment sessions. This excludes earlier research and the candidate’s individual preparation, which were not timed.
+Codex ran these checks at my request after the build. [Predictions, results and a repeatable exercise](EXPERIMENTS.md) are included.
+
+- **Prisma.** Could the API return an error even after saving an order? Moving history outside the transaction produced exactly that result. Both versions returned 503 when the insert failed. Reading the order again exposed the difference. The broken version had already advanced to version 1. The submitted version stayed at 0, accepted one retry after recovery and rejected a duplicate with 409.
+- **NestJS.** I wanted to separate authentication, permissions and input validation. Removing the [advance restriction](backend/src/orders.ts#L130-L142) let a viewer advance while anonymous requests still received 401. The [guard](backend/src/auth.ts#L89-L103) falls back to the class roles when a method has no override. Separately, removing the validation whitelist settings let three requests with extra fields return 200 instead of 400.
+- **date-fns.** Friday, Saturday and Sunday receipts all started counting on Monday 11 January. A three-day service reached Wednesday 13 January in each case.
+- **shadcn/ui.** Changing the default variant in the [local button](frontend/src/button.tsx) turned the tracking button from teal to purple. The same customer lookup succeeded both times.
+
+**Time spent.** The first implementation and verification took approximately 45 minutes of AI-assisted session time. Later review, experiments, documentation and personal preparation were separate. I do not have a reliable total for those activities.
 
 ## Limits and next steps
 
