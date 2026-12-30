@@ -17,3 +17,8 @@ prompt.md
 /companyresearch.md
 test-results/
 playwright-report/
+
+/files/
+/files.zip
+/.lab/
+/.clean-check/
