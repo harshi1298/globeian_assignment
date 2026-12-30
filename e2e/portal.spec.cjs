@@ -185,3 +185,23 @@ test("marking delivered needs confirmation", async ({ page }) => {
   await expect(page.getByText("Advance · Issued → Delivered")).toBeVisible();
   await expect(page.getByText("Advance one stage")).toHaveCount(0);
 });
+test("late customer notice is removed on a subsequent on-time lookup", async ({
+  page,
+}) => {
+  await page.goto(origin + "/track");
+  const lookup = async (ref, email) => {
+    await page.getByLabel("Order reference").fill(ref);
+    await page.getByLabel("Email address").fill(email);
+    await page.getByText("Check status").click();
+    await expect(page.getByRole("status")).toContainText(ref);
+  };
+  await lookup("PT-1009", "owen.clarke@example.com");
+  await expect(page.getByRole("status")).toContainText(
+    "The target date has passed.",
+  );
+  await expect(page.getByRole("status")).toContainText("6 Jan 2027");
+  await lookup("PT-1002", "daniel.okoro@example.com");
+  await expect(page.getByRole("status")).not.toContainText(
+    "The target date has passed.",
+  );
+});

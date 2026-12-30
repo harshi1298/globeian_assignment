@@ -42,11 +42,13 @@ export class Tracking {
       where: { reference: input.reference, email: input.email },
     });
     if (!o) throw new NotFoundException("Check your reference and email.");
+    const { risk, dueDate } = view(o);
+    const notice = risk === "LATE" ? " The target date has passed." : "";
     return {
       reference: o.reference,
       service: services[o.service],
-      status: status[o.stage],
-      targetDate: o.stage === "DELIVERED" ? null : view(o).dueDate,
+      status: status[o.stage] + notice,
+      targetDate: o.stage === "DELIVERED" ? null : dueDate,
     };
   }
 }

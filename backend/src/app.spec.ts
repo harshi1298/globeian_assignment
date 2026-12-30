@@ -361,3 +361,25 @@ test("a previous session cannot inherit a promotion", async () => {
     .set("Authorization", "Bearer " + login.body.accessToken)
     .expect(401);
 });
+test("customer status explains a passed target only for late open orders", async () => {
+  for (const [index, late] of [
+    [8, true],
+    [0, true],
+    [1, false],
+    [3, false],
+    [4, false],
+  ] as const) {
+    const { reference, email } = rows[index];
+    const { body } = await http()
+      .post("/api/tracking")
+      .send({ reference, email })
+      .expect(200);
+    expect(body.status.includes("The target date has passed.")).toBe(late);
+    expect(body).not.toHaveProperty("risk");
+    if (reference === "PT-1009") {
+      expect(body.status).toContain("paused");
+      expect(body.targetDate).toBe("2027-01-06");
+    }
+    if (reference === "PT-1005") expect(body.targetDate).toBeNull();
+  }
+});
