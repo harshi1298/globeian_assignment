@@ -15,7 +15,7 @@ npm.cmd test -w backend -- -t "failed audit insert|concurrent advance|guarded tr
 <details>
 <summary>Compare your prediction with the three passing tests</summary>
 
-The [rollback test](backend/src/app.spec.ts#L259-L285) creates a SQLite trigger that rejects the history insert. It reads the order through the API, removes the trigger and tries the original request twice.
+The [rollback test](backend/src/app.spec.ts#L271-L297) creates a SQLite trigger that rejects the history insert. It reads the order through the API, removes the trigger and tries the original request twice.
 
 | Request for PT-1001 | HTTP response | Stored stage | Version | Events |
 | --- | --- | --- | ---: | ---: |
@@ -23,13 +23,13 @@ The [rollback test](backend/src/app.spec.ts#L259-L285) creates a SQLite trigger 
 | Advance with version 0 after recovery | 200 | Issued | 1 | 1 |
 | Repeat the same version 0 request | 409 | Issued | 1 | 1 |
 
-The [transaction](backend/src/orders.ts#L46-L76) covers the update and the history insert. In E3, moving the insert outside the transaction still produced **503**. The next assertion failed with **Expected 0, received 1**. A test that checked only the HTTP status would have passed in both versions.
+The [transaction](backend/src/orders.ts#L68-L98) covers the update and the history insert. In E3, moving the insert outside the transaction still produced **503**. The next assertion failed with **Expected 0, received 1**. A test that checked only the HTTP status would have passed in both versions.
 
-The [concurrency test](backend/src/app.spec.ts#L334-L341) sends two advances for PT-1006 together. Only one succeeds. The [role test](backend/src/app.spec.ts#L225-L234) shows that a viewer with the correct version still gets 403. The transaction controls which writes commit together, the version decides whether a request is current, and the guard decides who may make it.
+The [concurrency test](backend/src/app.spec.ts#L346-L353) sends two advances for PT-1006 together. Only one succeeds. The [role test](backend/src/app.spec.ts#L237-L246) shows that a viewer with the correct version still gets 403. The transaction controls which writes commit together, the version decides whether a request is current, and the guard decides who may make it.
 
 </details>
 
-**What if the browser loses the reply?** The [Chrome scenario](e2e/portal.spec.cjs#L155) lets the server commit before dropping the response. A retry using the next version could accidentally advance a second stage. PaperTrail asks staff to reload and check history first. The same advice applies whenever the result is uncertain.
+**What if the browser loses the reply?** The [Chrome scenario](e2e/portal.spec.cjs#L237) lets the server commit before dropping the response. A retry using the next version could accidentally advance a second stage. PaperTrail asks staff to reload and check history first. The same advice applies whenever the result is uncertain.
 
 ## Predictions
 
@@ -71,3 +71,25 @@ db.order.findMany({ where: { version: "1" } });     // TS2322
 ```
 
 The [schema](backend/prisma/schema.prisma#L8-L25) defines `receivedOn` and an integer `version`. It has no `dueDate` column. The [calendar view](backend/src/calendar.ts) adds that field for the API. A stage is stored as a string, so the compiler accepts any spelling. [The importer](backend/src/import.ts) checks the list of valid names. Changing the stage type to a closed set in the schema would make the allowed names available to generated queries. The workflow would still need to decide whether the next stage is reachable from the current one.
+
+## One customer, two references
+
+**Question.** Can Prisma treat matching email, service and receipt date as a single order? The prediction was that those fields could match both references, so a unique lookup should fail the type check.
+
+**Run.** Codex used the generated client and the workspace TypeScript compiler in strict mode with no emitted JavaScript. These were the two calls, with each checked separately.
+
+```ts
+import type { PrismaClient } from "@prisma/client";
+
+declare const db: PrismaClient;
+declare const where: { email: string; service: string; receivedOn: string };
+
+db.order.findUnique({ where, select: { reference: true } });
+db.order.findMany({ where, select: { reference: true } });
+```
+
+**Observed.** The first call produced one diagnostic, TS2322. The filter could not satisfy `OrderWhereUniqueInput`. The [schema](backend/prisma/schema.prisma#L8-L25) gives that guarantee to ID and reference. The second call produced zero diagnostics. In a separate read-only query, Codex took the three fields from PT-1007 and selected the matching references in ascending order. The output was `PT-1007, PT-1008`.
+
+**Decision.** A possible duplicate is a reason to check the records. Enforcing a unique constraint on the three fields would prevent a legitimate second application. The list counts groups once. Details only need to know whether another row exists, so the query uses `findFirst` excluding the current ID.
+
+**Repeat the behavior check.** After setup, run `npm.cmd test -w backend -- -t "possible duplicates|duplicate detection"` from the root. Predict whether the warning survives when only PT-1007 advances and the filter shows received orders. PT-1008 should still be flagged because the match uses receipt details, independent of the current stage. Each test uses disposable data.

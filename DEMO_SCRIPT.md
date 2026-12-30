@@ -13,7 +13,7 @@ Open PT-1003. The server decides which stage follows Received. After checking th
 The lookup requires a matching reference and email. A customer sees the service, status and target. For PT-1009 the status explains that the target has passed. We do not share internal reasons, staff names or history. A mismatched pair clears the result and gives the same response whether the reference exists or not.
 
 **2:25–3:00 · Priorities**  
-The team has time for ten orders. Rank open work by the earlier of the service target and needed-by date. Break ties by service deadline, time in the current stage and reference. PT-1011 is needed on 14 January even though its target is 22 January. It is on track but deserves earlier attention. A blocked order might take a slot when there is nothing useful to do. Ask staff how they identify actionable blockers.
+There are nine open orders we can move forward, so they come first. Within each group, the earlier customer or service date wins. PT-1009 is still late. Its hold puts it tenth. With ten unblocked orders it could disappear from this list, even if a call would resolve it. PT-1007 and PT-1008 both say “Possible duplicate.” A shared email, service and receipt date justify checking, but merging could lose a real order.
 
 **3:00–4:00 · Orders.change**  
 Imagine two operators both see version zero and click Advance. The server knows who each operator is from their session. It checks the version they saw and asks the workflow which move is legal. The database update also checks the version. Only one operator can advance the order. The other gets a conflict and needs to review the new state.

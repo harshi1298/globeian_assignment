@@ -4,9 +4,9 @@ PaperTrail helps document-service staff decide what to work on today. Staff can 
 
 [Watch the four-minute walkthrough](PaperTrail-demo.mp4) · [Timed script](DEMO_SCRIPT.md) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
 
-For a quick review, follow **PT-1009** from the staff queue at 0:25 to the customer view at 1:55. The same order tells staff that a hold reason is missing and tells the customer that the target has passed. At 3:00 the walkthrough follows an order change into [the transaction](backend/src/orders.ts#L46-L76). [Try the failure case](EXPERIMENTS.md) to see what happens when history cannot be saved.
+For a quick review, follow **PT-1009** from the staff queue at 0:25 to the customer view at 1:55. The same order tells staff that a hold reason is missing and tells the customer that the target has passed. At 3:00 the walkthrough follows an order change into [the transaction](backend/src/orders.ts#L68-L98). [Try the failure case](EXPERIMENTS.md) to see what happens when history cannot be saved.
 
-The captioned video predates the latest interface. Risk cards now filter orders, delivery uses a named confirmation dialog and history appears as a timeline. The transaction walkthrough at 3:00 still applies.
+The captioned video predates the latest interface and ranking. Today, PT-1009 ranks tenth because it is on hold. Risk cards now filter orders, delivery uses a named confirmation dialog and history appears as a timeline. The transaction walkthrough at 3:00 still applies.
 
 ## Run locally
 
@@ -32,7 +32,7 @@ Setup generates a local secret, generates the Prisma client, deploys the committ
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 12 | 11 | 4 | 4 | 3 | 1 | 0 |
 
-On **Orders**, combine **On hold** and **Late** to find PT-1009. The cards count the entire dataset. **Priorities** initially lists PT-1009, PT-1001, PT-1012, PT-1010, PT-1002, PT-1003, PT-1007, PT-1008, PT-1011 and PT-1006. Changes persist, so these expectations apply to the original seed.
+On **Orders**, combine **On hold** and **Late** to find PT-1009. The cards count the entire dataset. **Priorities** initially lists PT-1001, PT-1012, PT-1010, PT-1002, PT-1003, PT-1007, PT-1008, PT-1011, PT-1006 and PT-1009. Changes persist, so these expectations apply to the original seed.
 
 ### How the interface works
 
@@ -126,27 +126,29 @@ Errors contain statusCode and message. Common statuses are 400 for invalid input
 
 | Case | Choice and consequence | What I would ask operations |
 | --- | --- | --- |
-| PT-1007 and PT-1008 look identical apart from reference | Keep both. Combining them could hide a real order. This costs two places in today's top ten. | What evidence would let staff merge two references safely? |
+| PT-1007 and PT-1008 look identical apart from reference | Flag both as **Possible duplicate** for staff. Keep each reference, history and position in the queue. | What evidence would let staff merge two references safely? |
 | PT-1009 has no hold reason | Preserve the gap and flag it to staff. The saved stage makes resume possible. Require a reason for every new hold so the gap cannot recur through the API. | Who should verify that the blocker has cleared? |
 | PT-1011 is needed before its service target | Use 14 January to rank it and 22 January to judge lateness. This gives staff an earlier reminder without misreporting a missed promise. | Is the customer's date a firm commitment or a preference? |
 
 ## Part 2 — Choosing ten orders
 
-Rank open orders by the earlier of the service target and the customer’s needed-by date. This surfaces customer commitments without changing the service risk label. For example, PT-1011 is on track for 22 January but needed on 14 January. Break ties by earlier service target, longer time in the current stage, then reference for repeatability. Show the first ten, with the reason and a suggested action for each.
+Start with open orders. Put those that can move forward ahead of held ones so operators can act on the list immediately. Within each group, use the earlier of the service target and the customer’s needed-by date. Break ties by earlier service target, then longer time in the current stage, then reference. Show ten orders with a reason and next action.
 
-A held order may deserve follow-up, so it stays eligible. This can produce a bad pick when an overdue order awaits an external authority and there is nothing useful to do today. It could displace a document ready for delivery. I would ask the operations lead which blockers are actionable, how firm customer dates are and whether estimated effort should influence the ten choices.
+PT-1009 is still late while paused. Nine unblocked orders come first, so it ranks tenth. Resuming it returns it to first place on the original dataset. PT-1007 and PT-1008 occupy two slots because two legitimate requests can look alike.
+
+A failure case is an overdue hold that a quick phone call could resolve. Ten unblocked orders could keep it off the list indefinitely. I would ask the operations lead which holds staff can resolve and whether to reserve a daily follow-up slot.
 
 ## Verification
 
 | Command | Observed result on Windows |
 | --- | --- |
-| npm test | 26 Jest and Supertest tests in three suites, including the full stage/action matrix, fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
-| npm run test:browser | 13 Chrome flows covering mobile filters, keyboard access, delivery confirmation, privacy, retries, version conflicts and lost responses. Requires installed Google Chrome and free port 5188. |
+| npm test | 29 Jest and Supertest tests in three suites, including the full stage/action matrix, fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
+| npm run test:browser | 15 Chrome flows covering duplicate warnings, sign-out recovery, mobile filters, keyboard access, delivery confirmation, privacy, retries, version conflicts and lost responses. Requires installed Google Chrome and free port 5188. |
 | npm run lint | Passed |
 | npm run build | Both TypeScript workspaces and the Vite bundle passed. Bundler warnings about ignored third-party use-client directives are nonfatal. |
 | npm audit | Zero reported vulnerabilities at verification. Root overrides pin patched deepmerge-ts and effect versions for Prisma configuration. |
 
-The final review ran on Windows with the native Prisma engine. See [the test report](TEST_REPORT.md). Both suites migrate disposable SQLite databases and remove them after testing. The browser suite uses headless Chrome, an ephemeral API port and its own generated employee passwords. The calendar was checked in India and America/Los_Angeles and with a changed reference date. The three startup commands also passed from a clean project copy.
+The latest checks ran on Windows in a fresh local clone of submission commit `b392e69` with the native Prisma engine. See [the test report](TEST_REPORT.md). Both suites migrate disposable SQLite databases and remove them after testing. The browser suite uses headless Chrome, an ephemeral API port and its own generated employee passwords. The calendar was checked in India and America/Los_Angeles and with a changed reference date. The three startup commands also passed from a clean project copy.
 
 ### Phase 7 reliability and performance
 
@@ -158,8 +160,8 @@ The performance test in npm test creates 40 synthetic open orders in a disposabl
 
 | Endpoint | Median | 95th percentile | Eight concurrent reads, total |
 | --- | ---: | ---: | ---: |
-| GET /api/orders | 9.1 ms | 13.0 ms | 35.6 ms |
-| GET /api/priorities | 9.6 ms | 11.9 ms | 41.0 ms |
+| GET /api/orders | 12.7 ms | 38.1 ms | 46.3 ms |
+| GET /api/priorities | 9.5 ms | 15.7 ms | 43.6 ms |
 
 These are local Windows observations from one run. The test flags a p95 of at least one second or a burst lasting five seconds. The API calculates the common two-working-day horizon once per configured date and counts statuses during filtering. This benchmark covers the assignment workload. It does not predict sustained production capacity. The security checks are targeted regression tests.
 
@@ -169,9 +171,15 @@ These are local Windows observations from one run. The test flags a p95 of at le
 
 NestJS, Prisma, date-fns and shadcn/ui were new to me. I focused on NestJS and Prisma. Initially I was confused about what would change if I chose Prisma over TypeORM. Both could store an order in SQLite. I compared how each would describe the order, query it and make database access available to a NestJS service.
 
-The difference clicked when I compared the starting point for each query. In the TypeORM approach I considered, I would define an entity class with decorators and inject its repository. With Prisma, I define [Order and OrderHistory](backend/prisma/schema.prisma#L8-L39) in a schema and generate a typed client. Nest injects [Db](backend/src/db.ts), which extends that client. I chose Prisma because I could trace a field from the schema to a query like [the versioned update](backend/src/orders.ts#L57-L61) and get compiler feedback when the two disagree.
+The difference clicked when I compared the starting point for each query. In the TypeORM approach I considered, I would define an entity class with decorators and inject its repository. With Prisma, I define [Order and OrderHistory](backend/prisma/schema.prisma#L8-L39) in a schema and generate a typed client. Nest injects [Db](backend/src/db.ts), which extends that client. I chose Prisma because I could trace a field from the schema to a query like [the versioned update](backend/src/orders.ts#L79-L83) and get compiler feedback when the two disagree.
 
 **Where the types stop.** In a follow-up compiler check, Codex could select `receivedOn` but got TS2353 for `dueDate`. That was a useful distinction for PaperTrail. Staff see both dates, yet only the receipt date is stored. [The calendar](backend/src/calendar.ts) calculates the target. A misspelled stage still compiled because the schema uses a string. The [importer](backend/src/import.ts) checks stage names and the [workflow](backend/src/workflow.ts) checks which changes are legal.
+
+### Why the duplicate check needed a different query
+
+The question was whether three matching fields could identify one order. In a [Prisma experiment](EXPERIMENTS.md#one-customer-two-references), Codex tried `findUnique` with normalized email, service and receipt date. TypeScript rejected that filter with **TS2322** because it lacked a unique key. The same filter compiled with `findMany` and returned **PT-1007 and PT-1008**. Making those fields unique would have rejected a supplied order.
+
+The [staff API](backend/src/orders.ts#L119-L133) counts matching groups before filtering the full list. For a single order it checks for another matching ID. That keeps the warning visible even when a filter hides the other order. Public tracking still requires a reference and email and returns no flags.
 
 ### What I decided and what AI did
 
@@ -179,14 +187,14 @@ I reviewed the requirements, compared technical approaches and confirmed 25 desi
 
 Codex implemented most of the application and tests, including the late-order message, ran the checks and prepared the captioned walkthrough. Claude reviewed the code and supplied fixes for request-body errors, login timing and delivery confirmation. AI also helped with research, planning and documentation.
 
-**A correction to the AI-generated tests.** The original tests passed in their usual order. Shuffling them with seed 217 exposed a shared database. One test could resume PT-1009 before another checked its missing hold reason. Each case now starts with a [separate SQLite database](backend/src/test-app.ts). The same shuffle passed all 26 tests.
+**A correction to the AI-generated tests.** The original tests passed in their usual order. Shuffling them with seed 217 exposed a shared database. One test could resume PT-1009 before another checked its missing hold reason. Each case now starts with a [separate SQLite database](backend/src/test-app.ts). The same shuffle passed all 29 tests in the latest run.
 
 ### What the experiments showed
 
 Codex ran these checks at my request after the build. [Predictions, results and a repeatable exercise](EXPERIMENTS.md) are included.
 
 - **Prisma.** Could the API return an error even after saving an order? Moving history outside the transaction produced exactly that result. Both versions returned 503 when the insert failed. Reading the order again exposed the difference. The broken version had already advanced to version 1. The submitted version stayed at 0, accepted one retry after recovery and rejected a duplicate with 409.
-- **NestJS.** I wanted to separate authentication, permissions and input validation. Removing the [advance restriction](backend/src/orders.ts#L130-L142) let a viewer advance while anonymous requests still received 401. The [guard](backend/src/auth.ts#L89-L103) falls back to the class roles when a method has no override. Separately, removing the validation whitelist settings let three requests with extra fields return 200 instead of 400.
+- **NestJS.** I wanted to separate authentication, permissions and input validation. Removing the [advance restriction](backend/src/orders.ts#L161-L173) let a viewer advance while anonymous requests still received 401. The [guard](backend/src/auth.ts#L89-L103) falls back to the class roles when a method has no override. Separately, removing the validation whitelist settings let three requests with extra fields return 200 instead of 400.
 - **date-fns.** Friday, Saturday and Sunday receipts all started counting on Monday 11 January. A three-day service reached Wednesday 13 January in each case.
 - **shadcn/ui.** Changing the default variant in the [local button](frontend/src/button.tsx) turned the tracking button from teal to purple. The same customer lookup succeeded both times.
 
@@ -194,4 +202,4 @@ Codex ran these checks at my request after the build. [Predictions, results and 
 
 ## Limits and next steps
 
-This is a local assignment demo with fictional records. SQLite and in-process rate limits suit one instance. A larger deployment would need managed secrets, HTTPS, durable backups, a retention policy for quarantine data, shared rate limits and pagination. Quarantine is read-only. Possible duplicates are not flagged in the app. Two tabs refreshing the same session at once can sign both out. Password recovery, automated notifications, holiday calendars and multi-tab refresh coordination are outside this version. The server runs locally. The holiday exercise stays on a separate practice branch.
+This is a local assignment demo with fictional records. SQLite and in-process rate limits suit one instance. A larger deployment would need managed secrets, HTTPS, durable backups, a retention policy for quarantine data, shared rate limits and pagination. Quarantine is read-only. Matching email, service and receipt date can flag legitimate repeat orders or miss a duplicate filed on a different day. Two tabs refreshing the same session at once can sign both out. Password recovery, automated notifications, holiday calendars and multi-tab refresh coordination are outside this version. The server runs locally. The holiday exercise stays on a separate practice branch.
