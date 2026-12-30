@@ -19,6 +19,7 @@ export function Actions({ order: o }: { order: Order }) {
   const url = "/orders/" + o.reference;
   const history = useRead<Event[]>(url + "/history");
   const user = session((s) => s.user)!;
+  const delivery = useRef<HTMLDialogElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const change = useMutation({
     mutationFn: ({ action, reason }: { action: string; reason?: string }) =>
@@ -44,15 +45,13 @@ export function Actions({ order: o }: { order: Order }) {
                 <Button
                   disabled={change.isPending}
                   onClick={() => {
-                    // Stages never move backwards, so confirm the final one.
-                    if (
-                      o.stage !== "ISSUED" ||
-                      confirm("Mark as delivered? This cannot be undone.")
-                    )
-                      change.mutate({ action: "advance" });
+                    if (o.stage === "ISSUED") delivery.current?.showModal();
+                    else change.mutate({ action: "advance" });
                   }}
                 >
-                  Advance one stage
+                  {o.stage === "ISSUED"
+                    ? "Mark as delivered"
+                    : "Advance one stage"}
                 </Button>
                 <Button
                   variant="outline"
@@ -66,8 +65,39 @@ export function Actions({ order: o }: { order: Order }) {
             <p>Acting as {user.displayName}</p>
           </div>
           <dialog
+            ref={delivery}
+            aria-labelledby="delivery-title"
+            aria-describedby="delivery-description"
+            className="m-auto w-[min(420px,92%)] p-6 rounded-xl backdrop:bg-slate-950/50"
+          >
+            <h2 id="delivery-title">Mark {o.reference} as delivered?</h2>
+            <p id="delivery-description">
+              Confirm that {o.customerName} has received the document. This
+              closes the order and cannot be undone.
+            </p>
+            <div className="row mt-5">
+              <Button
+                variant="outline"
+                onClick={() => delivery.current?.close()}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={change.isPending}
+                onClick={() => {
+                  delivery.current?.close();
+                  change.mutate({ action: "advance" });
+                }}
+              >
+                Confirm delivery
+              </Button>
+            </div>
+          </dialog>
+          <dialog
+            aria-labelledby="hold-title"
+            aria-describedby="hold-description"
             ref={dialog}
-            className="m-auto p-7 rounded-xl backdrop:bg-black/40"
+            className="m-auto w-[min(420px,92%)] p-6 rounded-xl backdrop:bg-slate-950/50"
           >
             <form
               onSubmit={(e) => {
@@ -80,8 +110,8 @@ export function Actions({ order: o }: { order: Order }) {
                 dialog.current?.close();
               }}
             >
-              <h2>Place {o.reference} on hold</h2>
-              <p>The service deadline will continue.</p>
+              <h2 id="hold-title">Place {o.reference} on hold</h2>
+              <p id="hold-description">The service deadline will continue.</p>
               <label>
                 Internal reason
                 <Input
@@ -125,18 +155,34 @@ export function Actions({ order: o }: { order: Order }) {
         ) : !history.data.length ? (
           <p>No changes since import.</p>
         ) : (
-          history.data.map((e) => (
-            <div key={e.orderVersion}>
-              <strong>
-                {label(e.action)} · {label(e.previousStage)} →{" "}
-                {label(e.newStage)}
-              </strong>
-              <p>
-                {e.changedBy} · {new Date(e.changedAt).toLocaleString()}
-              </p>
-              {e.reason && <p>{e.reason}</p>}
-            </div>
-          ))
+          <ol aria-label="Changes, newest first" className="ml-2">
+            {history.data.map((e) => (
+              <li
+                key={e.orderVersion}
+                className="relative border-l-2 border-teal-100 pl-5 pb-6 last:border-transparent last:pb-0 wrap-anywhere"
+              >
+                <span
+                  aria-hidden
+                  className="absolute -left-[7px] top-1.5 size-3 rounded-full bg-primary ring-4 ring-teal-50"
+                />
+                <strong>
+                  {label(e.action)} · {label(e.previousStage)} →{" "}
+                  {label(e.newStage)}
+                </strong>
+                <p className="text-sm">
+                  {e.changedBy} ·{" "}
+                  <time dateTime={e.changedAt}>
+                    {new Date(e.changedAt).toLocaleString()}
+                  </time>
+                </p>
+                {e.reason && (
+                  <p className="bg-slate-50 px-3 py-2 rounded-md w-fit">
+                    {e.reason}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
         )}
       </Card>
     </div>

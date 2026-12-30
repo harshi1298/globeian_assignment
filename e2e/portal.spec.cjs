@@ -160,8 +160,19 @@ test("operator advances, pauses and restores with history", async ({
   await page.getByText("Place on hold").click();
   await page.getByLabel("Internal reason").fill("Waiting for confirmation");
   await page.getByText("Confirm hold").click();
+  const current = page
+    .getByRole("list", { name: "Order progress" })
+    .locator('[aria-current="step"]');
+  await expect(current).toContainText("On hold");
+  await expect(current).toContainText("From Documents checked");
   await page.getByRole("button", { name: /Resume/ }).click();
   await expect(page.getByText(/Resume · On hold/)).toBeVisible();
+  await expect(current).toContainText("Current stage");
+  await expect(
+    page
+      .getByRole("list", { name: "Changes, newest first" })
+      .getByRole("listitem"),
+  ).toHaveCount(3);
   await expect(
     page.getByText("Waiting for confirmation", { exact: true }),
   ).toBeVisible();
@@ -241,13 +252,28 @@ test("a lost response after commit does not cause a second advance", async ({
 test("marking delivered needs confirmation", async ({ page }) => {
   await login(page, "operator");
   await page.getByText("PT-1010").click();
-  page.once("dialog", (d) => d.dismiss());
-  await page.getByText("Advance one stage").click();
+  await page.setViewportSize({ width: 360, height: 780 });
+  const mark = page.getByRole("button", { name: "Mark as delivered" });
+  const dialog = page.getByRole("dialog", {
+    name: "Mark PT-1010 as delivered?",
+  });
+  await mark.click();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(mark).toBeFocused();
+  await mark.click();
+  await dialog.getByText("Cancel").click();
   await expect(page.getByText("No changes since import.")).toBeVisible();
-  page.once("dialog", (d) => d.accept());
-  await page.getByText("Advance one stage").click();
+  await mark.click();
+  await dialog.getByText("Confirm delivery").click();
   await expect(page.getByText("Advance · Issued → Delivered")).toBeVisible();
-  await expect(page.getByText("Advance one stage")).toHaveCount(0);
+  await expect(mark).toHaveCount(0);
+  await expect(page.locator('[aria-current="step"]')).toContainText(
+    "Delivered",
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
 });
 test("late customer notice is removed on a subsequent on-time lookup", async ({
   page,

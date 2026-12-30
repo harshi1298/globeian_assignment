@@ -14,6 +14,8 @@ import {
   Check,
   CircleAlert,
   Clock3,
+  CirclePause,
+  TriangleAlert,
   PackageCheck,
   Search,
   X,
@@ -28,14 +30,8 @@ type List = {
   orders: Order[];
 };
 
-const stages = [
-  "RECEIVED",
-  "DOCS_CHECKED",
-  "SUBMITTED",
-  "ISSUED",
-  "ON_HOLD",
-  "DELIVERED",
-];
+const steps = ["RECEIVED", "DOCS_CHECKED", "SUBMITTED", "ISSUED", "DELIVERED"];
+const stages = [...steps, "ON_HOLD"];
 const risks = [
   { key: "LATE", icon: CircleAlert },
   { key: "AT_RISK", icon: AlertTriangle },
@@ -233,6 +229,55 @@ export function Dashboard() {
   );
 }
 
+function StageProgress({ order }: { order: Order }) {
+  // A hold pauses the current step. It is never a required step on the way to delivery.
+  const paused = order.stage === "ON_HOLD";
+  const current = steps.indexOf(order.heldFrom ?? order.stage);
+  return (
+    <ol aria-label="Order progress" className="grid gap-2 md:grid-cols-5">
+      {steps.map((step, index) => {
+        const here = index === current;
+        const done = index < current;
+        const held = paused && here;
+        return (
+          <li
+            key={step}
+            aria-current={here ? "step" : undefined}
+            className={
+              "flex gap-2 items-center md:flex-col rounded-lg p-2 text-sm text-center " +
+              (here
+                ? "bg-teal-50 ring-1 ring-teal-600 font-bold"
+                : "text-slate-600")
+            }
+          >
+            <span
+              aria-hidden
+              className={
+                "grid place-items-center size-7 rounded-full text-sm " +
+                (done || here ? "bg-primary text-white" : "bg-slate-100")
+              }
+            >
+              {held ? (
+                <CirclePause size={18} />
+              ) : done ? (
+                <Check size={16} />
+              ) : (
+                index + 1
+              )}
+            </span>
+            {held ? "On hold" : label(step)}
+            {here && !held && (
+              <span className="text-xs text-primary">Current stage</span>
+            )}
+            {held && (
+              <span className="text-xs text-primary">From {label(step)}</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 export function Detail() {
   const { reference } = useParams();
   const { data: o, error } = useRead<Order>("/orders/" + reference);
@@ -245,10 +290,11 @@ export function Detail() {
       <h1>{o.customerName}</h1>
       <Card>
         <div className="row">
-          <h2>{label(o.stage)}</h2>
+          <h2>Order progress</h2>
           <Badge risk={o.risk} />
         </div>
-        <dl className="row">
+        <StageProgress order={o} />
+        <dl className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {Object.entries({
             Received: o.receivedOn,
             "Stage since": o.stageSince,
@@ -262,10 +308,13 @@ export function Detail() {
           ))}
         </dl>
         {o.heldFrom && (
-          <p>
-            Paused from {label(o.heldFrom)} ·{" "}
-            {o.holdReason || o.dataQualityFlags.join(", ")}
-          </p>
+          <div className="flex items-start gap-3 p-3 rounded-lg bg-amber-50 text-amber-950 wrap-anywhere">
+            <TriangleAlert className="shrink-0" size={19} />
+            <div>
+              <strong>{o.holdReason || o.dataQualityFlags.join(", ")}</strong>
+              <div>The service deadline continues during this hold.</div>
+            </div>
+          </div>
         )}
       </Card>
       <Actions key={o.reference} order={o} />
