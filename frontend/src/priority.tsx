@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Badge, date, label, Order, useRead, Wait } from "./order-view";
-import { Card } from "./card";
+import { ChevronRight, CirclePause, TriangleAlert } from "lucide-react";
 type PickOrder = Order & {
   effectiveUrgencyDate: string;
   reason: string;
@@ -10,41 +10,80 @@ export function Priorities() {
   const { data, error } = useRead<PickOrder[]>("/priorities");
   return (
     <>
-      <small>Daily briefing</small>
       <h1>Top priorities</h1>
       <p>
-        Earlier customer or service deadlines come first. Check whether each
-        suggested action is possible before starting.
+        Ranked by the earlier of the service target and the customer’s requested
+        date. Check blockers before starting.
       </p>
-      <div className="grid gap-3 mt-6">
-        {!data ? (
-          <Wait error={error} />
-        ) : !data.length ? (
-          <p>No open orders.</p>
-        ) : (
-          data.map((o, i) => (
-            <Card key={o.reference} className="gap-2">
-              <div className="row">
-                <small>#{i + 1}</small>
-                <Link to={"/operations/orders/" + o.reference}>
-                  {o.reference} · {label(o.service)}
-                </Link>
-                {label(o.stage)}
-                <Badge risk={o.risk} />
-              </div>
-              <h2>{o.suggestion}</h2>
-              <p>
-                {o.reason} · {date(o.effectiveUrgencyDate)}{" "}
-                {o.dataQualityFlags.join(" ")}
-              </p>
-              <div>
-                Service due {date(o.dueDate)} · Needed by {date(o.neededBy)} ·
-                In stage since {date(o.stageSince)}
-              </div>
-            </Card>
-          ))
-        )}
-      </div>
+      {!data ? (
+        <Wait error={error} />
+      ) : !data.length ? (
+        <p>No open orders.</p>
+      ) : (
+        <ol className="grid gap-3 mt-6">
+          {data.map((o, i) => (
+            <li key={o.reference}>
+              <Link
+                to={"/operations/orders/" + o.reference}
+                className="group grid grid-cols-[auto_1fr_auto] gap-3 sm:gap-5 rounded-xl bg-white border border-border px-3 py-4 sm:p-5 hover:no-underline! hover:border-primary focus-visible:border-primary"
+              >
+                <span className="rounded-lg bg-slate-100 h-9 w-9 grid place-items-center text-slate-700 tabular-nums">
+                  #{i + 1}
+                </span>
+                <div className="min-w-0 text-slate-800 font-normal">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                    <span className="text-primary font-bold group-hover:underline">
+                      {o.reference}
+                    </span>
+                    <Badge risk={o.risk} />
+                    {o.stage === "ON_HOLD" ? (
+                      <span className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold text-violet-900 bg-violet-50">
+                        <CirclePause size={16} />
+                        On hold
+                      </span>
+                    ) : (
+                      label(o.stage)
+                    )}
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-[1fr_auto] mt-2">
+                    <div>
+                      <h2 className="text-xl leading-tight">{o.suggestion}</h2>
+                      <p className="text-sm">
+                        {o.reason} ·{" "}
+                        <strong>{date(o.effectiveUrgencyDate)}</strong>
+                      </p>
+                      <div className="text-sm text-slate-600 wrap-anywhere">
+                        {o.customerName} · {label(o.service)}
+                      </div>
+                    </div>
+                    <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1 text-sm md:text-right w-fit self-start">
+                      <dt>Service due</dt>
+                      <dd className="mr-0">{date(o.dueDate)}</dd>
+                      {o.neededBy && (
+                        <>
+                          <dt>Needed by</dt>
+                          <dd className="mr-0">{date(o.neededBy)}</dd>
+                        </>
+                      )}
+                      <dt>In stage since</dt>
+                      <dd className="mr-0">{date(o.stageSince)}</dd>
+                    </dl>
+                  </div>
+                  {o.dataQualityFlags.map((flag) => (
+                    <div
+                      key={flag}
+                      className="mt-3 flex gap-2 w-fit items-center rounded-md bg-amber-50 p-2 text-sm font-semibold text-amber-950"
+                    >
+                      <TriangleAlert size={17} className="shrink-0" /> {flag}
+                    </div>
+                  ))}
+                </div>
+                <ChevronRight className="self-center text-primary" size={19} />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
     </>
   );
 }

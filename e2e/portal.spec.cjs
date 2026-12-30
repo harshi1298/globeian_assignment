@@ -125,6 +125,31 @@ test("risk buttons, search and sorting keep order results understandable on mobi
   ).toBeLessThanOrEqual(360);
 });
 
+test("priority links explain the first blocker and open from the keyboard", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await login(page, "viewer");
+  await page.getByRole("link", { name: "Priorities" }).click();
+  const top = page.getByRole("link", { name: /#1 PT-1009/ });
+  await expect(top).toContainText("Investigate blocker");
+  await expect(top).toContainText("Service target first");
+  await expect(top).toContainText("On hold");
+  await expect(top).toContainText("Missing original hold reason");
+  await expect(page.getByRole("link", { name: /PT-1011/ })).toContainText(
+    "Earlier customer deadline",
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await top.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/orders\/PT-1009$/);
+  await page.goBack();
+  await top.getByText("Investigate blocker").click();
+  await expect(page).toHaveURL(/orders\/PT-1009$/);
+});
+
 test("operator advances, pauses and restores with history", async ({
   page,
 }) => {
