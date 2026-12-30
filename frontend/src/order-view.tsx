@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, message } from "./api";
+import { Button } from "./button";
+import { RefreshCw } from "lucide-react";
 export type Order = {
   reference: string;
   customerName: string;
@@ -40,6 +42,27 @@ export function useRead<T>(url: string) {
     queryFn: async ({ signal }) => (await api.get<T>(url, { signal })).data,
   });
 }
-export function Wait({ error }: { error: unknown }) {
-  return error ? <p role="alert">{message(error)}</p> : <p>Loading…</p>;
+
+export function Loading({ text = "Loading…" }: { text?: string }) {
+  return (
+    <div role="status" className="skeleton">
+      <span className="sr-only">{text}</span>
+      <div className="w-1/3" />
+      <div />
+      <div className="w-2/3" />
+    </div>
+  );
+}
+
+export function Wait({ error, retry }: { error: unknown; retry: () => void }) {
+  if (!error) return <Loading />;
+  return (
+    <div className="flex flex-wrap gap-3 items-center p-4">
+      <p role="alert">{message(error)}</p>
+      <Button variant="outline" onClick={() => retry()}>
+        <RefreshCw />
+        Retry
+      </Button>
+    </div>
+  );
 }

@@ -10,7 +10,7 @@ const options = ["VIEWER", "OPERATOR", "ADMIN"].map((r) => (
   </option>
 ));
 export function Employees() {
-  const { data, error } = useRead<User[]>("/admin/users");
+  const { data, error, refetch } = useRead<User[]>("/admin/users");
   const current = session((s) => s.user);
   const save = useMutation({
     mutationFn: async ({ id, body }: { id?: number; body: object }) => {
@@ -60,11 +60,26 @@ export function Employees() {
           <Button disabled={save.isPending}>Create</Button>
         </form>
       </Card>
-      {save.error && <p role="alert">{message(save.error)}</p>}
+      {save.error && (
+        <div className="row">
+          <p role="alert">{message(save.error)}</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              save.reset();
+              void refetch();
+            }}
+          >
+            Refresh employees
+          </Button>
+        </div>
+      )}
       {save.isSuccess && <p role="status">Employee saved.</p>}
       <div className="grid gap-3 mt-5">
         {!data ? (
-          <Wait error={error} />
+          <Wait error={error} retry={refetch} />
+        ) : !data.length ? (
+          <p>No employees found. Create an employee above.</p>
         ) : (
           data.map((u) => (
             <Card key={u.id}>
@@ -105,7 +120,7 @@ export function Employees() {
   );
 }
 export function Quarantine() {
-  const { data, error } = useRead<
+  const { data, error, refetch } = useRead<
     {
       source: string;
       row: number;
@@ -119,7 +134,7 @@ export function Quarantine() {
       <h1>Import quarantine</h1>
       <Card>
         {!data ? (
-          <Wait error={error} />
+          <Wait error={error} retry={refetch} />
         ) : !data.length ? (
           <p>No quarantined records. All imported rows passed validation.</p>
         ) : (

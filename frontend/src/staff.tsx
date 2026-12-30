@@ -2,12 +2,28 @@ import { Employees, Quarantine } from "./admin";
 import { Priorities } from "./priority";
 import { Dashboard, Detail } from "./orders";
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import {
+  Link,
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useMatch,
+} from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { session, refresh, login, logout, message } from "./api";
 import { Card } from "./card";
 import { Button } from "./button";
 import { Input } from "./input";
+import {
+  ClipboardList,
+  ListOrdered,
+  LogOut,
+  Users,
+  FileWarning,
+} from "lucide-react";
+import { Loading, label } from "./order-view";
+
 function Login() {
   const q = useMutation({ mutationFn: login });
   return (
@@ -22,6 +38,7 @@ function Login() {
       </div>
       <Card>
         <form
+          onChange={() => q.reset()}
           onSubmit={(e) => {
             e.preventDefault();
             q.mutate(new FormData(e.currentTarget));
@@ -29,7 +46,13 @@ function Login() {
         >
           <label>
             Work email
-            <Input type="email" autoComplete="username" name="email" required />
+            <Input
+              type="email"
+              autoComplete="username"
+              name="email"
+              disabled={q.isPending}
+              required
+            />
           </label>
           <label>
             Password
@@ -37,13 +60,19 @@ function Login() {
               type="password"
               autoComplete="current-password"
               name="password"
+              disabled={q.isPending}
               required
             />
           </label>
           <Button disabled={q.isPending}>
-            {q.isPending ? "Signing in…" : "Sign in"}
+            {q.isPending
+              ? "Signing in…"
+              : q.error
+                ? "Retry sign in"
+                : "Sign in"}
           </Button>
         </form>
+        {q.isPending && <Loading text="Signing in…" />}
         {q.error && <p role="alert">{message(q.error)}</p>}
       </Card>
     </section>
@@ -51,6 +80,8 @@ function Login() {
 }
 export function Staff() {
   const { user } = session();
+  const inOrders = useMatch("/operations/orders/:reference");
+  const overview = useMatch("/operations");
   const [ready, set] = useState(!!user);
   const out = useMutation({ mutationFn: logout });
   useEffect(() => {
@@ -59,7 +90,7 @@ export function Staff() {
         .catch(() => {})
         .finally(() => set(true));
   }, [ready]);
-  if (!ready) return <p>Checking session…</p>;
+  if (!ready) return <Loading text="Checking session…" />;
   if (!user)
     return (
       <Routes>
@@ -69,23 +100,51 @@ export function Staff() {
     );
   return (
     <>
-      <div className="row mb-8">
-        <Link to="/operations">Orders</Link>
-        <Link to="/operations/priorities">Priorities</Link>
-        {user.role === "ADMIN" && (
-          <>
-            <Link to="/admin/users">Employees</Link>
-            <Link to="/admin/quarantine">Quarantine</Link>
-          </>
-        )}
-        <span className="ml-auto">
-          {user.displayName} · {user.role}
-        </span>
-        <Button disabled={out.isPending} onClick={() => out.mutate()}>
-          Sign out
-        </Button>
+      <div className="staff-bar">
+        <nav aria-label="Staff">
+          <Link
+            to="/operations"
+            aria-current={overview ? "page" : inOrders ? "location" : undefined}
+          >
+            <ClipboardList size={17} />
+            Orders
+          </Link>
+          <NavLink to="/operations/priorities">
+            <ListOrdered size={17} />
+            Priorities
+          </NavLink>
+          {user.role === "ADMIN" && (
+            <>
+              <NavLink to="/admin/users">
+                <Users size={17} />
+                Employees
+              </NavLink>
+              <NavLink to="/admin/quarantine">
+                <FileWarning size={17} />
+                Quarantine
+              </NavLink>
+            </>
+          )}
+        </nav>
+        <div className="account">
+          <span>
+            {user.displayName} · {label(user.role)}
+          </span>
+          <Button
+            variant="outline"
+            disabled={out.isPending}
+            onClick={() => out.mutate()}
+          >
+            <LogOut />
+            {out.error
+              ? "Retry sign out"
+              : out.isPending
+                ? "Signing out…"
+                : "Sign out"}
+          </Button>
+        </div>
       </div>
-      {out.error && <p role="alert">Sign out failed. Retry.</p>}
+      {out.error && <p role="alert">Sign out failed. Please retry.</p>}
       <Routes>
         {user.role === "ADMIN" && (
           <>

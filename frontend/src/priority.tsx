@@ -7,7 +7,7 @@ type PickOrder = Order & {
   suggestion: string;
 };
 export function Priorities() {
-  const { data, error } = useRead<PickOrder[]>("/priorities");
+  const { data, error, refetch } = useRead<PickOrder[]>("/priorities");
   return (
     <>
       <h1>Top priorities</h1>
@@ -16,9 +16,13 @@ export function Priorities() {
         date. Check blockers before starting.
       </p>
       {!data ? (
-        <Wait error={error} />
+        <Wait error={error} retry={refetch} />
       ) : !data.length ? (
-        <p>No open orders.</p>
+        <div className="my-6 rounded-xl border border-border bg-white p-6">
+          <h2>No open orders.</h2>
+          <p>There is nothing to prioritize right now.</p>
+          <Link to="/operations">View all orders</Link>
+        </div>
       ) : (
         <ol className="grid gap-3 mt-6">
           {data.map((o, i) => (

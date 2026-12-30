@@ -6,7 +6,7 @@ PaperTrail helps document-service staff decide what to work on today. Staff can 
 
 For a quick review, follow **PT-1009** from the staff queue at 0:25 to the customer view at 1:55. The same order tells staff that a hold reason is missing and tells the customer that the target has passed. At 3:00 the walkthrough follows an order change into [the transaction](backend/src/orders.ts#L46-L76). [Try the failure case](EXPERIMENTS.md) to see what happens when history cannot be saved.
 
-The silent video uses captioned captures from the working application. The order-change transaction walkthrough starts at 3:00.
+The captioned video predates the latest interface. Risk cards now filter orders, delivery uses a named confirmation dialog and history appears as a timeline. The transaction walkthrough at 3:00 still applies.
 
 ## Run locally
 
@@ -33,6 +33,13 @@ Setup generates a local secret, generates the Prisma client, deploys the committ
 | 12 | 11 | 4 | 4 | 3 | 1 | 0 |
 
 On **Orders**, combine **On hold** and **Late** to find PT-1009. The cards count the entire dataset. **Priorities** initially lists PT-1009, PT-1001, PT-1012, PT-1010, PT-1002, PT-1003, PT-1007, PT-1008, PT-1011 and PT-1006. Changes persist, so these expectations apply to the original seed.
+
+### How the interface works
+
+- **Orders.** Select a risk card to filter, then select it again to clear it. The check mark and pressed state show the selection. The URL remembers risk, stage and sort direction. Only risk and stage go to the orders endpoint. Searches run on the returned rows and clear when you leave the page, keeping customer names out of URLs.
+- **Priorities.** Each recommendation is a single link. Tab to it and press Enter. The API supplies the ranking, action, reason and deadlines. Staff see a warning if the source omitted a hold reason.
+- **Order details.** A hold appears at the saved step. The dialog initially focuses Cancel before a final delivery. If an update loses its response, reload and review the timeline before acting. Retry buttons for reads never repeat an order change.
+- **Tracking.** The public view renders the server's status and target date. It has no access to the employee timeline. Delivered orders have no active target.
 
 ## Architecture
 
@@ -134,7 +141,7 @@ A held order may deserve follow-up, so it stays eligible. This can produce a bad
 | Command | Observed result on Windows |
 | --- | --- |
 | npm test | 26 Jest and Supertest tests in three suites, including the full stage/action matrix, fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
-| npm run test:browser | Nine browser flows, including late notices, delivery confirmation, empty states, network recovery and a lost response after commit. Requires installed Google Chrome and free port 5188. |
+| npm run test:browser | 13 Chrome flows covering mobile filters, keyboard access, delivery confirmation, privacy, retries, version conflicts and lost responses. Requires installed Google Chrome and free port 5188. |
 | npm run lint | Passed |
 | npm run build | Both TypeScript workspaces and the Vite bundle passed. Bundler warnings about ignored third-party use-client directives are nonfatal. |
 | npm audit | Zero reported vulnerabilities at verification. Root overrides pin patched deepmerge-ts and effect versions for Prisma configuration. |

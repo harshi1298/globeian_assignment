@@ -12,14 +12,14 @@ Windows, Node 22.14.0, npm 11.2.0, native Prisma 6.19.0 with SQLite and installe
 | npm run lint | ESLint passed for both source folders. |
 | tsc -p backend --noEmit --noUnusedLocals --noUnusedParameters | Passed with the workspace TypeScript compiler. |
 | tsc -p frontend --noEmit --noUnusedLocals --noUnusedParameters | Passed with the workspace TypeScript compiler. |
-| npm run test:browser | Both workspace builds passed, then all nine headless Chrome tests passed. Vite ignored third-party use-client directives. The runner also reported a nonfatal colour environment warning. |
+| npm run test:browser | Both workspace builds passed, then all 13 headless Chrome tests passed in the final UI run. Vite ignored third-party use-client directives. The runner also reported a nonfatal colour environment warning. |
 | npm audit | Zero known dependency vulnerabilities at the time of the check. |
 
 Jest measured **95.80% statements, 87.84% branches, 98.57% functions and 96.92% lines** across the backend files loaded by the tests. This includes the test helper and excludes the startup and seed entry points. There is no frontend coverage percentage.
 
 ## Failures and corrective evidence
 
-- [Audit recovery](backend/src/app.spec.ts#L259-L285) now checks the stage, version and event count after a failed insert, a successful retry and a replay. The sequence was 503, 200, 409. The [three focused tests](EXPERIMENTS.md) passed after enabling local loopback connections. Lint and all 26 tests then passed with seed 217. This extends an existing test. The nine browser flows were run on the same application code before the test extension.
+- [Audit recovery](backend/src/app.spec.ts#L259-L285) now checks the stage, version and event count after a failed insert, a successful retry and a replay. The sequence was 503, 200, 409. The [three focused tests](EXPERIMENTS.md) passed after enabling local loopback connections. Lint and all 26 tests then passed with seed 217. This extends an existing test. The subsequent interface work also exercised conflict and recovery paths in Chrome.
 - A [compile-only check](EXPERIMENTS.md#checking-generated-prisma-types) verified which errors Prisma's generated types detect. It is separate from the Jest count.
 
 - The initial baseline passed 19 Jest and seven Chrome tests. After adding logout and promotion checks and shuffling with seed 217, four tests failed. Retired credentials were accepted twice. Two fixture checks observed a previous test’s edits. Checking the session family and creating a fresh SQLite database for every Jest case fixed all four failures.
@@ -33,6 +33,12 @@ Jest measured **95.80% statements, 87.84% branches, 98.57% functions and 96.92% 
 - [Workflow and parser tests](backend/src/workflow.spec.ts) exercise every stage/action pair, invalid holds, malformed JSON and oversized bodies.
 - [Reliability tests](backend/src/reliability.spec.ts) cover empty data, failed reads, recovery, direct authorization, throttling and 40 synthetic open orders. The shuffled run measured p95 of 13.0 ms for orders and 11.9 ms for priorities over 30 samples per route. These figures are machine-specific.
 - [Browser tests](e2e/portal.spec.cjs) run against a temporary database and loopback servers. They exercise mobile tracking, staff sessions, filters, hold/resume, delivery cancellation and confirmation, history, employee creation and deactivation, quarantine, dropped responses and late messaging.
+
+## UI verification
+
+Each phase passed npm run lint and npm run test:browser, which runs npm run build for both workspaces before Playwright. The successive browser totals were 10, 11, 11, 11 and 13. The final run passed all 13 in 17.2 seconds. The conflict test simulates an HTTP 409. The lost-response test lets the server commit, drops its reply and verifies a single event after reload.
+
+A separate local Chrome inspection covered the order list, filtered list, priorities, held detail, customer result and sign-in at 360 and 1280 pixels. None exceeded the viewport width. The captioned demo records the earlier interface.
 
 ## Inspection and limits
 

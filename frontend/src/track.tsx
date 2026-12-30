@@ -4,7 +4,7 @@ import { Button } from "./button";
 import { Card } from "./card";
 import { Input } from "./input";
 import { CalendarDays, FileCheck2, LockKeyhole, Search } from "lucide-react";
-import { date } from "./order-view";
+import { date, Loading } from "./order-view";
 import { useEffect, useRef } from "react";
 
 type TrackingResult = {
@@ -101,9 +101,14 @@ export function Track() {
           </label>
           <Button disabled={q.isPending}>
             <Search />
-            {q.isPending ? "Checking…" : "Check status"}
+            {q.isPending
+              ? "Checking…"
+              : q.error
+                ? "Retry lookup"
+                : "Check status"}
           </Button>
         </form>
+        {q.isPending && <Loading text="Looking up your order…" />}
         {q.error && <p role="alert">{message(q.error)}</p>}
         {q.data && <Result order={q.data} />}
       </Card>

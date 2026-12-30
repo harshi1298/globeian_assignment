@@ -4,12 +4,9 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { Card } from "./card";
 import { Button } from "./button";
-
 import { useState } from "react";
 import {
   AlertTriangle,
-  ArrowDownWideNarrow,
-  ArrowUpNarrowWide,
   CalendarDays,
   Check,
   CircleAlert,
@@ -50,7 +47,7 @@ export function Dashboard() {
   const query = new URLSearchParams();
   if (stage) query.set("stage", stage);
   if (risk) query.set("risk", risk);
-  const { data, error } = useRead<List>("/orders?" + query);
+  const { data, error, refetch } = useRead<List>("/orders?" + query);
   const term = search.trim().toLowerCase();
   const rows = (data?.orders ?? [])
     .filter(
@@ -142,15 +139,17 @@ export function Dashboard() {
           </select>
           <Button
             variant="outline"
-            className="sort-button"
+            className="sort-button transition-none"
             onClick={() => update("sort", descending ? "" : "desc")}
             aria-label={
               "Sort by due date, currently " +
               (descending ? "latest first" : "earliest first")
             }
           >
-            {descending ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
-            Due date · {descending ? "Latest first" : "Earliest first"}
+            Due date {descending ? "↓" : "↑"}
+            <span className="hidden min-[481px]:inline">
+              {descending ? "Latest first" : "Earliest first"}
+            </span>
           </Button>
         </div>
         <div className="order-filters">
@@ -183,12 +182,20 @@ export function Dashboard() {
           )}
         </div>
         {!data ? (
-          <Wait error={error} />
+          <Wait error={error} retry={refetch} />
         ) : !rows.length ? (
           <div className="empty-orders">
             <Search aria-hidden />
-            <h2>No orders match these filters.</h2>
-            <p>Try another reference, customer name or stage.</p>
+            <h2>
+              {data.summary.TOTAL
+                ? "No orders match these filters."
+                : "No orders yet."}
+            </h2>
+            <p>
+              {data.summary.TOTAL
+                ? "Try another reference, customer name or stage."
+                : "Imported orders will appear here."}
+            </p>
           </div>
         ) : (
           <table className="order-table">
@@ -280,8 +287,8 @@ function StageProgress({ order }: { order: Order }) {
 }
 export function Detail() {
   const { reference } = useParams();
-  const { data: o, error } = useRead<Order>("/orders/" + reference);
-  if (!o) return <Wait error={error} />;
+  const { data: o, error, refetch } = useRead<Order>("/orders/" + reference);
+  if (!o) return <Wait error={error} retry={refetch} />;
   return (
     <>
       <small>

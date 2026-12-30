@@ -180,6 +180,7 @@ test("operator advances, pauses and restores with history", async ({
 test("administrator creates and deactivates staff and checks quarantine", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
   await login(page, "admin");
   await page.getByText("Employees").click();
   await page.getByLabel("Name", { exact: true }).fill("Sample staff");
@@ -187,6 +188,9 @@ test("administrator creates and deactivates staff and checks quarantine", async 
   await page.getByLabel(/Password/).fill(password);
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByText("Sample staff", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
   page.on("dialog", (d) => d.accept());
   await page.getByLabel("Role for Sample staff").selectOption("OPERATOR");
   await expect(page.getByLabel("Role for Sample staff")).toHaveValue(
@@ -210,7 +214,7 @@ test("customer can recover after a dropped tracking request", async ({
   );
   await page.getByText("Check status").click();
   await expect(page.getByRole("alert")).toContainText("Unable to connect");
-  await page.getByText("Check status").click();
+  await page.getByRole("button", { name: "Retry lookup" }).click();
   await expect(page.getByRole("status")).toContainText("12 Jan 2027");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -307,4 +311,65 @@ test("late customer notice is removed on a subsequent on-time lookup", async ({
   await expect(page.getByRole("status")).not.toContainText(
     "The target date has passed.",
   );
+});
+test("navigation identifies the current page and a failed read can be retried", async ({
+  page,
+}) => {
+  await login(page, "viewer");
+  const staff = page.getByRole("navigation", { name: "Staff" });
+  await expect(staff.getByRole("link", { name: "Orders" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  let finish;
+  const blocked = new Promise((resolve) => {
+    finish = resolve;
+  });
+  await page.route(
+    "**/api/priorities",
+    async (route) => {
+      await blocked;
+      await route.abort("connectionfailed");
+    },
+    { times: 1 },
+  );
+  await staff.getByRole("link", { name: "Priorities" }).click();
+  try {
+    await expect(page.getByRole("status")).toHaveText("Loading…");
+    await expect(
+      staff.getByRole("link", { name: "Priorities" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(staff.locator("[aria-current]")).toHaveCount(1);
+  } finally {
+    finish();
+  }
+  await expect(page.getByRole("alert")).toContainText("Unable to connect");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator('main a[href*="/orders/"]')).toHaveCount(10);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a version conflict asks the operator to review the order without retrying the change", async ({
+  page,
+}) => {
+  await login(page, "operator");
+  await page.getByText("PT-1006").click();
+  let attempts = 0;
+  await page.route("**/api/orders/PT-1006/advance", (route) => {
+    attempts++;
+    return route.fulfill({
+      status: 409,
+      json: {
+        statusCode: 409,
+        message:
+          "This order changed. Review the refreshed details before retrying.",
+      },
+    });
+  });
+  await page.getByText("Advance one stage").click();
+  await expect(page.getByRole("alert")).toContainText("This order changed");
+  await page.getByRole("button", { name: "Reload order" }).click();
+  await expect(page.getByText("No changes since import.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(attempts).toBe(1);
 });

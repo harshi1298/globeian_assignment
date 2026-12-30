@@ -242,9 +242,23 @@
   .order-filters {
     padding-inline: 14px;
   }
-  .order-tools select,
+  .order-tools select {
+    flex: 1;
+    min-width: 0;
+  }
   .order-tools button {
-    width: 100%;
+    flex: none;
+    padding-inline: 10px;
+  }
+  .order-tools {
+    padding-top: 12px;
+  }
+  .overview-title {
+    margin-bottom: 14px;
+  }
+  .order-filters {
+    min-height: 42px;
+    padding-block: 6px;
   }
   .risk-card {
     padding: 12px 10px;

@@ -145,13 +145,20 @@ export function Actions({ order: o }: { order: Order }) {
           <Button onClick={() => window.location.reload()}>Reload order</Button>
         </Card>
       ) : (
-        change.error && <p role="alert">{message(change.error)}</p>
+        change.error && (
+          <div className="row">
+            <p role="alert">{message(change.error)}</p>
+            <Button variant="outline" onClick={() => window.location.reload()}>
+              Reload order
+            </Button>
+          </div>
+        )
       )}
       {change.isSuccess && <p role="status">Order updated.</p>}
       <Card>
         <h2>Change history</h2>
         {!history.data ? (
-          <Wait error={history.error} />
+          <Wait error={history.error} retry={history.refetch} />
         ) : !history.data.length ? (
           <p>No changes since import.</p>
         ) : (
