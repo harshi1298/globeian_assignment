@@ -1,6 +1,6 @@
 # Verification report · 30 December 2026
 
-Windows, Node 22.14.0, npm 11.2.0, native Prisma 6.19.0 with SQLite and installed Google Chrome. Codex executed these checks.
+The checks ran on Windows with Node.js 22.14.0, npm 11.2.0, the native Prisma 6.19.0 engine, SQLite and Google Chrome.
 
 ## Fresh local clone of the application
 

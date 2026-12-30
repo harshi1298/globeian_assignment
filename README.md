@@ -182,7 +182,7 @@ The [TypeScript check](EXPERIMENTS.md#one-customer-two-references) illustrates w
 
 ### How I used AI
 
-I chose the stack and decided how to handle ambiguous orders. I used Codex for research, planning, substantial portions of the code and tests, documentation and video editing. Codex ran the automated checks and [post-build experiments](EXPERIMENTS.md), including the TypeScript comparison above. Claude helped review and fix request parsing, login timing and delivery confirmation.
+I chose the stack and decided how to handle ambiguous orders. I used ChatGPT and Claude for research and planning. Codex helped write substantial portions of the code and tests, edit the documentation and prepare the video. It also ran the automated checks and [post-build experiments](EXPERIMENTS.md), including the TypeScript comparison above. Claude helped review and fix request parsing, login timing and delivery confirmation.
 
 I checked the requirements and design choices, including how to treat missing hold reasons and distinct references. The automated checks exposed a mistake in the AI-generated tests. Several cases shared a database, so one could resume PT-1009 before another checked its missing reason. Each test now gets [its own SQLite database](backend/src/test-app.ts). Repeating the same shuffle with seed 217 passed all 29 tests.
 
