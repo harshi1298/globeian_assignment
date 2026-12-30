@@ -1,6 +1,6 @@
 # Post-build experiments
 
-I asked Codex to test five assumptions after the build. Codex [recorded predictions](https://github.com/harshi1298/globeian_assignment/commit/1ecb49f), ran the experiments in isolation and [recorded the outcomes](https://github.com/harshi1298/globeian_assignment/commit/c925b0d). The follow-up below runs on the submitted code without changing any application files.
+I asked Codex to test five assumptions after the build. Codex ran the isolated experiments and the follow-up Prisma compiler and database checks. The Git history records the [predictions](https://github.com/harshi1298/globeian_assignment/commit/1ecb49f) and [outcomes](https://github.com/harshi1298/globeian_assignment/commit/c925b0d).
 
 ## Try it · Can the operator retry?
 
@@ -59,7 +59,7 @@ The intentional failures above are measurement evidence. No weakened control is 
 
 ## Checking generated Prisma types
 
-Codex checked these four calls with the workspace TypeScript compiler after Prisma generation. The checks ran in memory with strict typing and no emitted JavaScript. No query reached SQLite.
+The workspace TypeScript compiler checked these four calls against the generated Prisma client in strict mode. The checks ran in memory without emitting JavaScript or querying SQLite.
 
 ```ts
 import type { PrismaClient } from "@prisma/client";
@@ -74,9 +74,9 @@ The [schema](backend/prisma/schema.prisma#L8-L25) defines `receivedOn` and an in
 
 ## One customer, two references
 
-**Question.** Can Prisma treat matching email, service and receipt date as a single order? The prediction was that those fields could match both references, so a unique lookup should fail the type check.
+**My decision.** I kept PT-1007 and PT-1008 separate and asked for a staff warning on both. Matching email, service and receipt date gives staff a reason to check the records. It does not establish that the second application was a mistake.
 
-**Run.** Codex used the generated client and the workspace TypeScript compiler in strict mode with no emitted JavaScript. These were the two calls, with each checked separately.
+**Question.** How does the generated Prisma client handle the same filter in a unique lookup and a list query? The compiler checked these calls separately in strict mode.
 
 ```ts
 import type { PrismaClient } from "@prisma/client";
@@ -88,8 +88,16 @@ db.order.findUnique({ where, select: { reference: true } });
 db.order.findMany({ where, select: { reference: true } });
 ```
 
-**Observed.** The first call produced one diagnostic, TS2322. The filter could not satisfy `OrderWhereUniqueInput`. The [schema](backend/prisma/schema.prisma#L8-L25) gives that guarantee to ID and reference. The second call produced zero diagnostics. In a separate read-only query, Codex took the three fields from PT-1007 and selected the matching references in ascending order. The output was `PT-1007, PT-1008`.
+**Result.** TypeScript reported **TS2322** for `findUnique`. The filter lacked an ID or reference, the two unique keys in the [schema](backend/prisma/schema.prisma#L8-L25). The `findMany` call compiled. A separate read-only query using PT-1007’s three matching fields returned `PT-1007, PT-1008`.
 
-**Decision.** A possible duplicate is a reason to check the records. Enforcing a unique constraint on the three fields would prevent a legitimate second application. The list counts groups once. Details only need to know whether another row exists, so the query uses `findFirst` excluding the current ID.
+**Reproduce TS2322.** After setup, save the snippet above as `.verify/lookup.ts` in the repository. From the repository root, run the following command. It checks the types without executing a database query.
+
+```powershell
+npx tsc --strict --noEmit --skipLibCheck --target ES2022 --module commonjs .verify/lookup.ts
+```
+
+Expect one error on the `findUnique` line. Comment out that line and rerun the command. The remaining `findMany` call should compile. The temporary file is ignored by Git.
+
+**How the app uses that distinction.** The list counts matching groups before filtering. The detail page only needs to know whether another row exists, so its query uses `findFirst` and excludes the current ID.
 
 **Repeat the behavior check.** After setup, run `npm.cmd test -w backend -- -t "possible duplicates|duplicate detection"` from the root. Predict whether the warning survives when only PT-1007 advances and the filter shows received orders. PT-1008 should still be flagged because the match uses receipt details, independent of the current stage. Each test uses disposable data.

@@ -162,23 +162,27 @@ A failure case is an overdue hold that a quick phone call could resolve. Ten unb
 
 I spent approximately **7 hours** on PaperTrail.
 
-### My decisions and the walkthrough
+### How I chose what to prioritize
 
-I reviewed the requirements, compared technical approaches and confirmed 25 design decisions. One distinction I wanted to preserve was the difference between a late order and one the team can advance today. PT-1009 belongs in the Late filter even though nine orders can move ahead of it in the work queue. I also asked for a warning on similar records while keeping both references. [These cases](#decisions-i-confirmed) are the questions I would take back to operations.
+I reviewed the requirements, compared technical approaches and confirmed 25 design decisions. PT-1009 illustrates one of them. It has missed its deadline, but an operator cannot advance it until someone clears the hold. I kept it in the Late filter and ranked the nine orders that can move forward ahead of it. That leaves a [question for operations](#decisions-i-confirmed). Who follows up if a held order falls out of the top ten?
 
 I recorded the narration for the walkthrough. The code I chose to explain is [Orders.change](backend/src/orders.ts#L61-L98). The version check prevents two operators from advancing the same version. The transaction solves a different problem. If saving history fails, the stage must stay where it was. In [the rollback experiment](EXPERIMENTS.md), both implementations returned 503. Only reading the order again showed that moving history outside the transaction had left the order one stage ahead.
 
 ### Learning NestJS and Prisma
 
-NestJS, Prisma, date-fns and shadcn/ui were new to me. I focused on NestJS and Prisma. I was initially unsure how choosing Prisma over TypeORM would change the code. I compared their query syntax, schema design and NestJS integration using an order as the example. In the TypeORM approach I considered, a class describes the entity and Nest injects a repository. With Prisma, the [schema](backend/prisma/schema.prisma#L8-L39) generates a typed client. Nest injects [Db](backend/src/db.ts), which extends that client. I chose Prisma because I could trace fields from the schema to [the versioned update](backend/src/orders.ts#L79-L83).
+NestJS, Prisma, date-fns and shadcn/ui were new to me. I was initially unsure how choosing Prisma over TypeORM would change the way I model and query an order. I compared their schema definitions, query syntax and NestJS integration. In the TypeORM approach I considered, a class describes the entity and Nest injects a repository. I chose Prisma because it generates a typed client from the [schema](backend/prisma/schema.prisma#L8-L39). I could follow the `version` field from that schema through the [database service Nest injects](backend/src/db.ts) to the [update that prevents a second advance](backend/src/orders.ts#L79-L83).
 
-A concrete example came up with possible duplicates. Prisma rejected a `findUnique` query on email, service and receipt date with **TS2322**. Those fields have no uniqueness guarantee. A [check with findMany](EXPERIMENTS.md#one-customer-two-references) returned both PT-1007 and PT-1008. Making the combination unique would have rejected a supplied order. Instead, the [staff list](backend/src/orders.ts#L119-L133) counts matches before filtering. The warning survives even when a filter hides the other order.
+The generated types rejected a query for `dueDate`, which [the calendar](backend/src/calendar.ts) computes at read time. They accepted a misspelled stage because it is stored as a string. That is why [import validation](backend/src/import.ts) and [workflow checks](backend/src/workflow.ts) still matter.
 
-The generated types also rejected a query for `dueDate`, which [the calendar](backend/src/calendar.ts) computes at read time. They accepted a misspelled stage because it is stored as a string. That is why [import validation](backend/src/import.ts) and [workflow checks](backend/src/workflow.ts) still matter.
+### Why I kept both orders
+
+PT-1007 and PT-1008 have the same email, service and receipt date. I chose to flag both for staff review and keep their references and histories separate. Merging them could lose a real application.
+
+The [TypeScript check](EXPERIMENTS.md#one-customer-two-references) illustrates why that choice matters. Passing those three fields to `findUnique` produced **TS2322** because the schema only guarantees uniqueness for an ID or reference. The same filter worked with `findMany` and returned both orders. Adding a unique constraint to silence the error would have prevented importing the second order. The [staff list](backend/src/orders.ts#L119-L133) checks for matches before applying filters, so the warning stays visible even if the other order is hidden.
 
 ### How I used AI
 
-I used Codex for research and planning, to generate much of the application code and tests, and to run the automated checks and [post-build experiments](EXPERIMENTS.md). Claude helped review and fix request parsing, login timing and delivery confirmation. Codex also helped edit the documentation and synchronize the walkthrough with my recording.
+I chose the stack and decided how to handle ambiguous orders. I used Codex for research, planning, substantial portions of the code and tests, documentation and video editing. Codex ran the automated checks and [post-build experiments](EXPERIMENTS.md), including the TypeScript comparison above. Claude helped review and fix request parsing, login timing and delivery confirmation.
 
 I checked the requirements and design choices, including how to treat missing hold reasons and distinct references. The automated checks exposed a mistake in the AI-generated tests. Several cases shared a database, so one could resume PT-1009 before another checked its missing reason. Each test now gets [its own SQLite database](backend/src/test-app.ts). Repeating the same shuffle with seed 217 passed all 29 tests.
 
