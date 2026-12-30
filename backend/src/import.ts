@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isEmail } from "class-validator";
 import { Db } from "./db";
-import { valid, stages, targets } from "./calendar";
+import { activeStages, valid, stages, targets } from "./calendar";
 export const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex");
 const clean = (s: unknown) => (typeof s === "string" ? s.trim() : "");
@@ -25,7 +25,7 @@ export async function ingest(db: Db, rows: unknown[], source = "orders.json") {
         update: {},
         create: {
           id,
-          reference: /^PT-\d+$/.test(reference) ? reference : null,
+          reference: /^PT-\d{1,20}$/.test(reference) ? reference : null,
           row,
           source,
           payload,
@@ -34,7 +34,7 @@ export async function ingest(db: Db, rows: unknown[], source = "orders.json") {
       });
     }
     if (
-      !/^PT-\d+$/.test(reference) ||
+      !/^PT-\d{1,20}$/.test(reference) ||
       !isEmail(email) ||
       !customerName ||
       !Object.hasOwn(targets, service)
@@ -54,7 +54,7 @@ export async function ingest(db: Db, rows: unknown[], source = "orders.json") {
     if (
       !stages.includes(stage) ||
       (stage === "ON_HOLD"
-        ? !heldFrom || !stages.slice(0, 4).includes(heldFrom)
+        ? !heldFrom || !activeStages.includes(heldFrom)
         : heldFrom || holdReason)
     ) {
       await quarantine("Invalid workflow state");

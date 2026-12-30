@@ -6,14 +6,8 @@ export const targets: Record<string, number> = {
   APOSTILLE: 7,
   FINGERPRINT: 3,
 };
-export const stages = [
-  "RECEIVED",
-  "DOCS_CHECKED",
-  "SUBMITTED",
-  "ISSUED",
-  "DELIVERED",
-  "ON_HOLD",
-];
+export const activeStages = ["RECEIVED", "DOCS_CHECKED", "SUBMITTED", "ISSUED"];
+export const stages = [...activeStages, "DELIVERED", "ON_HOLD"];
 export function valid(s: unknown): s is string {
   return (
     typeof s === "string" &&

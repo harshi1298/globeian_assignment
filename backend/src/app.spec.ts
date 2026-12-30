@@ -86,8 +86,7 @@ test("private pair lookup and normalized email", async () => {
 
 const origin = "http://127.0.0.1:5173",
   password = randomBytes(16).toString("hex");
-process.env.JWT_SECRET = randomBytes(32).toString("hex");
-process.env.ORIGIN = origin;
+
 const auth = (path: string, cookie = "", site = origin) =>
   http()
     .post("/api/auth/" + path)
@@ -382,4 +381,13 @@ test("customer status explains a passed target only for late open orders", async
     }
     if (reference === "PT-1005") expect(body.targetDate).toBeNull();
   }
+});
+test("import never accepts a reference longer than public lookup supports", async () => {
+  await ingest(
+    db,
+    [{ ...rows[0], reference: "PT-" + "9".repeat(21) }],
+    "oversized-reference",
+  );
+  expect(await db.order.count()).toBe(12);
+  expect(await db.importQuarantine.count()).toBe(1);
 });

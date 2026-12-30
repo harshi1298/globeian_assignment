@@ -2,7 +2,7 @@
   "name": "backend",
   "private": true,
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "dev": "ts-node src/main.ts",
     "test": "jest --runInBand"
   },
@@ -12,7 +12,6 @@
     "@nestjs/platform-express": "^11",
     "@nestjs/jwt": "^11",
     "@prisma/client": "6.19.0",
-    "prisma": "6.19.0",
     "date-fns": "^4",
     "@date-fns/utc": "^2",
     "class-validator": "^0.14.2",

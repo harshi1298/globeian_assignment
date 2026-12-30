@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { api, client, message, session, User } from "./api";
-import { Wait, useRead, label } from "./orders";
+import { Wait, useRead, label } from "./order-view";
 import { Button } from "./button";
 import { Input } from "./input";
 import { Card } from "./card";
@@ -44,7 +44,7 @@ export function Employees() {
             <Input required type="email" name="email" />
           </label>
           <label>
-            Password · 12–72 bytes
+            Password · 12+ characters, max 72 bytes
             <Input
               autoComplete="new-password"
               required

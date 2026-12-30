@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useRef } from "react";
 import { api, client, message, session } from "./api";
-import { type Order, useRead, Wait, label } from "./orders";
+import { type Order, useRead, Wait, label } from "./order-view";
 import { Button } from "./button";
 import { Card } from "./card";
 import { Input } from "./input";

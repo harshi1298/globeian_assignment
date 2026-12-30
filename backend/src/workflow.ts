@@ -1,17 +1,16 @@
-import { stages } from "./calendar";
+import { activeStages, stages } from "./calendar";
 export type Action = "advance" | "hold" | "resume";
 export function transition(
   o: { stage: string; heldFrom: string | null },
   action: Action,
   reason?: string,
 ) {
-  const active = stages.slice(0, 4);
-  const i = active.indexOf(o.stage);
+  const i = activeStages.indexOf(o.stage);
   if (
     action === "resume" &&
     o.stage === "ON_HOLD" &&
     o.heldFrom &&
-    active.includes(o.heldFrom)
+    activeStages.includes(o.heldFrom)
   )
     return { stage: o.heldFrom, heldFrom: null, holdReason: null };
   if (i < 0) return null;

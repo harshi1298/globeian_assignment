@@ -1,58 +1,16 @@
 import { Actions } from "./actions";
-import { useQuery } from "@tanstack/react-query";
+import { Badge, date, label, Order, useRead, Wait } from "./order-view";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { api, message } from "./api";
+
 import { Card } from "./card";
 import { Button } from "./button";
-export type Order = {
-  reference: string;
-  customerName: string;
-  service: string;
-  stage: string;
-  dueDate: string;
-  receivedOn: string;
-  stageSince: string;
-  neededBy: string | null;
-  risk: string;
-  version: number;
-  heldFrom: string | null;
-  holdReason: string | null;
-  dataQualityFlags: string[];
-};
+
 type List = {
   businessDate: string;
   summary: Record<string, number>;
   matchedCount: number;
   orders: Order[];
 };
-export const label = (s: string) =>
-  s
-    .replaceAll("_", " ")
-    .toLowerCase()
-    .replace(/^./, (x) => x.toUpperCase())
-    .replace("Docs checked", "Documents checked")
-    .replace("Police cert", "Police certificate");
-export const date = (s: string | null) =>
-  s
-    ? new Date(s).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      })
-    : "—";
-export function Badge({ risk }: { risk: string }) {
-  return <span className={"pill " + risk}>{label(risk)}</span>;
-}
-export function useRead<T>(url: string) {
-  return useQuery({
-    queryKey: [url],
-    queryFn: async ({ signal }) => (await api.get<T>(url, { signal })).data,
-  });
-}
-export function Wait({ error }: { error: unknown }) {
-  return error ? <p role="alert">{message(error)}</p> : <p>Loading…</p>;
-}
 export function Dashboard() {
   const [params, set] = useSearchParams();
   const { data, error } = useRead<List>("/orders?" + params);
@@ -86,9 +44,10 @@ export function Dashboard() {
             aria-label={label(k)}
             value={params.get(k) ?? ""}
             onChange={(e) => {
-              if (e.target.value) params.set(k, e.target.value);
-              else params.delete(k);
-              set(params);
+              const next = new URLSearchParams(params);
+              if (e.target.value) next.set(k, e.target.value);
+              else next.delete(k);
+              set(next);
             }}
           >
             <option value="">All {k}s</option>

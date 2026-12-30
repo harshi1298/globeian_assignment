@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Badge, date, label, Order, useRead, Wait } from "./orders";
+import { Badge, date, label, Order, useRead, Wait } from "./order-view";
 import { Card } from "./card";
 type PickOrder = Order & {
   effectiveUrgencyDate: string;
