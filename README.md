@@ -1,12 +1,16 @@
 # PaperTrail
 
-PaperTrail helps document-service staff decide what to work on today. Staff can see service deadlines, prioritize ten open orders and change stages with an audit trail. Customers get a separate status lookup without staff notes or internal risk scores.
+On 11 January 2027, four of the eleven open orders are late. One of them, **PT-1009**, is on hold without a recorded reason. PaperTrail shows the operations team what needs attention, what they can do next and what changed. Customers can check their own service target without seeing internal notes.
 
-[Watch the four-minute walkthrough](PaperTrail-demo.mp4) · [Timed script](DEMO_SCRIPT.md) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
+**[Watch the narrated walkthrough (3:40)](PaperTrail-submission.mp4)** · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
 
-For a quick review, follow **PT-1009** from the staff queue at 0:25 to the customer view at 1:55. The same order tells staff that a hold reason is missing and tells the customer that the target has passed. At 3:00 the walkthrough follows an order change into [the transaction](backend/src/orders.ts#L68-L98). [Try the failure case](EXPERIMENTS.md) to see what happens when history cannot be saved.
-
-The captioned video predates the latest interface and ranking. Today, PT-1009 ranks tenth because it is on hold. Risk cards now filter orders, delivery uses a named confirmation dialog and history appears as a timeline. The transaction walkthrough at 3:00 still applies.
+| Start | What to look for |
+| --- | --- |
+| 0:00 | Filter the queue to see why PT-1009 is late while its workflow is paused. |
+| 1:02 | Advance, hold and resume PT-1003. The deadline stays fixed and all three events appear in history. |
+| 1:42 | Look up PT-1009 as a customer. The status explains the missed target without sharing the hold reason. |
+| 2:09 | See why PT-1009 ranks tenth and two similar orders keep separate references. |
+| 2:46 | Follow [the version check and transaction](backend/src/orders.ts#L68-L98). [Reproduce the rollback](EXPERIMENTS.md) when an audit insert fails. |
 
 ## Run locally
 
@@ -91,7 +95,7 @@ Setup creates `backend/.env` from [the example](backend/.env.example). Restart t
 | JWT_SECRET | Randomly generated on first setup. Keep private. |
 | ACCESS_SECONDS | Defaults to 900 seconds. |
 
-Passwords use bcrypt at cost 12. The final implementation plan specifies a JWT access token and a random opaque refresh token. Only the refresh digest is stored server-side. A seven-day HttpOnly, SameSite=Strict cookie is scoped to /api/auth. Secure is off for local HTTP and enabled for HTTPS. Authentication POSTs require JSON and the configured Origin. Login and tracking each have an independent limit of 30 requests per IP per minute. Rotating a refresh token consumes its predecessor transactionally. Replay revokes the family. Logout clears the browser session and revokes the family. Each access JWT names its refresh session family, and every protected request checks that the family is still live and the account active, so logout and role changes apply immediately. Unknown emails still cost one bcrypt comparison. Role or activation changes revoke refresh sessions.
+Passwords use bcrypt at cost 12. Login issues a JWT access token and a random opaque refresh token. Only the refresh digest is stored server-side. A seven-day HttpOnly, SameSite=Strict cookie is scoped to /api/auth. Secure is off for local HTTP and enabled for HTTPS. Authentication POSTs require JSON and the configured Origin. Login and tracking each have an independent limit of 30 requests per IP per minute. Rotating a refresh token consumes its predecessor transactionally. Replay revokes the family. Logout clears the browser session and revokes the family. Each access JWT names its refresh session family, and every protected request checks that the family is still live and the account active, so logout and role changes apply immediately. Unknown emails still cost one bcrypt comparison. Role or activation changes revoke refresh sessions.
 
 ## REST API
 
@@ -126,11 +130,13 @@ Errors contain statusCode and message. Common statuses are 400 for invalid input
 
 | Case | Choice and consequence | What I would ask operations |
 | --- | --- | --- |
+| PT-1006 arrived on a Saturday | Start counting on Monday, the first working day after receipt. This gives a full ten working days. | Is there a local cut-off for weekend submissions? |
+| An order goes on hold | Keep counting against the original promise so a blocked order can still turn up in the Late filter. | Who follows up when the target passes during a hold? |
 | PT-1007 and PT-1008 look identical apart from reference | Flag both as **Possible duplicate** for staff. Keep each reference, history and position in the queue. | What evidence would let staff merge two references safely? |
 | PT-1009 has no hold reason | Preserve the gap and flag it to staff. The saved stage makes resume possible. Require a reason for every new hold so the gap cannot recur through the API. | Who should verify that the blocker has cleared? |
 | PT-1011 is needed before its service target | Use 14 January to rank it and 22 January to judge lateness. This gives staff an earlier reminder without misreporting a missed promise. | Is the customer's date a firm commitment or a preference? |
 
-## Part 2 — Choosing ten orders
+## Part 2
 
 Start with open orders. Put those that can move forward ahead of held ones so operators can act on the list immediately. Within each group, use the earlier of the service target and the customer’s needed-by date. Break ties by earlier service target, then longer time in the current stage, then reference. Show ten orders with a reason and next action.
 
@@ -148,58 +154,32 @@ A failure case is an overdue hold that a quick phone call could resolve. Ten unb
 | npm run build | Both TypeScript workspaces and the Vite bundle passed. Bundler warnings about ignored third-party use-client directives are nonfatal. |
 | npm audit | Zero reported vulnerabilities at verification. Root overrides pin patched deepmerge-ts and effect versions for Prisma configuration. |
 
-The latest checks ran on Windows in a fresh local clone of submission commit `b392e69` with the native Prisma engine. See [the test report](TEST_REPORT.md). Both suites migrate disposable SQLite databases and remove them after testing. The browser suite uses headless Chrome, an ephemeral API port and its own generated employee passwords. The calendar was checked in India and America/Los_Angeles and with a changed reference date. The three startup commands also passed from a clean project copy.
-
-### Phase 7 reliability and performance
-
-[Backend checks](backend/src/reliability.spec.ts) cover an empty database, malformed and duplicate query fields, unauthenticated requests, forbidden employee writes and rate limiting. A simulated unavailable order table returns a generic 503 and recovers after restoration. The [transaction suite](backend/src/app.spec.ts) forces an audit failure and races two updates with the same version. Only one update can commit.
-
-[Chrome tests](e2e/portal.spec.cjs) interrupt a tracking request, then successfully retry it. A separate scenario drops an advance response after the server commits. The UI blocks further changes until reload and shows a warning. History contains exactly one advance.
-
-The performance test in npm test creates 40 synthetic open orders in a disposable database. Each authenticated endpoint receives one warm-up, 30 sequential requests and a burst of eight concurrent reads.
-
-| Endpoint | Median | 95th percentile | Eight concurrent reads, total |
-| --- | ---: | ---: | ---: |
-| GET /api/orders | 12.7 ms | 38.1 ms | 46.3 ms |
-| GET /api/priorities | 9.5 ms | 15.7 ms | 43.6 ms |
-
-These are local Windows observations from one run. The test flags a p95 of at least one second or a burst lasting five seconds. The API calculates the common two-working-day horizon once per configured date and counts statuses during filtering. This benchmark covers the assignment workload. It does not predict sustained production capacity. The security checks are targeted regression tests.
+[Verification details and timings](TEST_REPORT.md) cover the original fixture, shuffled tests, isolated databases, concurrent updates, network failures and a 40-order workload. Both suites use disposable SQLite databases. The browser suite uses installed Chrome, a temporary API port and generated passwords.
 
 ## Learning and AI disclosure
 
-### Why I chose Prisma
+**Time spent** was approximately **7 hours** in total.
 
-NestJS, Prisma, date-fns and shadcn/ui were new to me. I focused on NestJS and Prisma. Initially I was confused about what would change if I chose Prisma over TypeORM. Both could store an order in SQLite. I compared how each would describe the order, query it and make database access available to a NestJS service.
+### My decisions and the walkthrough
 
-The difference clicked when I compared the starting point for each query. In the TypeORM approach I considered, I would define an entity class with decorators and inject its repository. With Prisma, I define [Order and OrderHistory](backend/prisma/schema.prisma#L8-L39) in a schema and generate a typed client. Nest injects [Db](backend/src/db.ts), which extends that client. I chose Prisma because I could trace a field from the schema to a query like [the versioned update](backend/src/orders.ts#L79-L83) and get compiler feedback when the two disagree.
+I reviewed the requirements, compared technical approaches and confirmed 25 design decisions. One distinction I wanted to preserve was the difference between a late order and one the team can advance today. PT-1009 belongs in the Late filter even though nine orders can move ahead of it in the work queue. I also asked for a warning on similar records while keeping both references. [These cases](#decisions-i-confirmed) are the questions I would take back to operations.
 
-**Where the types stop.** In a follow-up compiler check, Codex could select `receivedOn` but got TS2353 for `dueDate`. That was a useful distinction for PaperTrail. Staff see both dates, yet only the receipt date is stored. [The calendar](backend/src/calendar.ts) calculates the target. A misspelled stage still compiled because the schema uses a string. The [importer](backend/src/import.ts) checks stage names and the [workflow](backend/src/workflow.ts) checks which changes are legal.
+I recorded the narration for the walkthrough. The code I chose to explain is [Orders.change](backend/src/orders.ts#L61-L98). The version check prevents two operators from advancing the same version. The transaction solves a different problem. If saving history fails, the stage must stay where it was. In [the rollback experiment](EXPERIMENTS.md), both implementations returned 503. Only reading the order again showed that moving history outside the transaction had left the order one stage ahead.
 
-### Why the duplicate check needed a different query
+### Learning NestJS and Prisma
 
-The question was whether three matching fields could identify one order. In a [Prisma experiment](EXPERIMENTS.md#one-customer-two-references), Codex tried `findUnique` with normalized email, service and receipt date. TypeScript rejected that filter with **TS2322** because it lacked a unique key. The same filter compiled with `findMany` and returned **PT-1007 and PT-1008**. Making those fields unique would have rejected a supplied order.
+NestJS, Prisma, date-fns and shadcn/ui were new to me. I focused on NestJS and Prisma. I was initially unsure how choosing Prisma over TypeORM would change the code. I compared their query syntax, schema design and NestJS integration using an order as the example. In the TypeORM approach I considered, a class describes the entity and Nest injects a repository. With Prisma, the [schema](backend/prisma/schema.prisma#L8-L39) generates a typed client. Nest injects [Db](backend/src/db.ts), which extends that client. I chose Prisma because I could trace fields from the schema to [the versioned update](backend/src/orders.ts#L79-L83).
 
-The [staff API](backend/src/orders.ts#L119-L133) counts matching groups before filtering the full list. For a single order it checks for another matching ID. That keeps the warning visible even when a filter hides the other order. Public tracking still requires a reference and email and returns no flags.
+A concrete example came up with possible duplicates. Prisma rejected a `findUnique` query on email, service and receipt date with **TS2322**. Those fields have no uniqueness guarantee. A [check with findMany](EXPERIMENTS.md#one-customer-two-references) returned both PT-1007 and PT-1008. Making the combination unique would have rejected a supplied order. Instead, the [staff list](backend/src/orders.ts#L119-L133) counts matches before filtering. The warning survives even when a filter hides the other order.
 
-### What I decided and what AI did
+The generated types also rejected a query for `dueDate`, which [the calendar](backend/src/calendar.ts) computes at read time. They accepted a misspelled stage because it is stored as a string. That is why [import validation](backend/src/import.ts) and [workflow checks](backend/src/workflow.ts) still matter.
 
-I reviewed the requirements, compared technical approaches and confirmed 25 design decisions. [Three examples](#decisions-i-confirmed) show how those choices affect customers and staff. I requested the post-build experiments and the late-order explanation for customers.
+### How I used AI
 
-Codex implemented most of the application and tests, including the late-order message, ran the checks and prepared the captioned walkthrough. Claude reviewed the code and supplied fixes for request-body errors, login timing and delivery confirmation. AI also helped with research, planning and documentation.
+I used Codex for research and planning, to generate much of the application code and tests, and to run the automated checks and [post-build experiments](EXPERIMENTS.md). Claude helped review and fix request parsing, login timing and delivery confirmation. Codex also helped edit the documentation and synchronize the walkthrough with my recording.
 
-**A correction to the AI-generated tests.** The original tests passed in their usual order. Shuffling them with seed 217 exposed a shared database. One test could resume PT-1009 before another checked its missing hold reason. Each case now starts with a [separate SQLite database](backend/src/test-app.ts). The same shuffle passed all 29 tests in the latest run.
-
-### What the experiments showed
-
-Codex ran these checks at my request after the build. [Predictions, results and a repeatable exercise](EXPERIMENTS.md) are included.
-
-- **Prisma.** Could the API return an error even after saving an order? Moving history outside the transaction produced exactly that result. Both versions returned 503 when the insert failed. Reading the order again exposed the difference. The broken version had already advanced to version 1. The submitted version stayed at 0, accepted one retry after recovery and rejected a duplicate with 409.
-- **NestJS.** I wanted to separate authentication, permissions and input validation. Removing the [advance restriction](backend/src/orders.ts#L161-L173) let a viewer advance while anonymous requests still received 401. The [guard](backend/src/auth.ts#L89-L103) falls back to the class roles when a method has no override. Separately, removing the validation whitelist settings let three requests with extra fields return 200 instead of 400.
-- **date-fns.** Friday, Saturday and Sunday receipts all started counting on Monday 11 January. A three-day service reached Wednesday 13 January in each case.
-- **shadcn/ui.** Changing the default variant in the [local button](frontend/src/button.tsx) turned the tracking button from teal to purple. The same customer lookup succeeded both times.
-
-**Time spent.** The first implementation and verification took approximately 45 minutes of AI-assisted session time. Later review, experiments, documentation and personal preparation were separate. I do not have a reliable total for those activities.
+I checked the requirements and design choices, including how to treat missing hold reasons and distinct references. The automated checks exposed a mistake in the AI-generated tests. Several cases shared a database, so one could resume PT-1009 before another checked its missing reason. Each test now gets [its own SQLite database](backend/src/test-app.ts). Repeating the same shuffle with seed 217 passed all 29 tests.
 
 ## Limits and next steps
 
-This is a local assignment demo with fictional records. SQLite and in-process rate limits suit one instance. A larger deployment would need managed secrets, HTTPS, durable backups, a retention policy for quarantine data, shared rate limits and pagination. Quarantine is read-only. Matching email, service and receipt date can flag legitimate repeat orders or miss a duplicate filed on a different day. Two tabs refreshing the same session at once can sign both out. Password recovery, automated notifications, holiday calendars and multi-tab refresh coordination are outside this version. The server runs locally. The holiday exercise stays on a separate practice branch.
+This is a local assignment demo with fictional records. SQLite and in-process rate limits suit one instance. A larger deployment would need managed secrets, HTTPS, durable backups, a retention policy for quarantine data, shared rate limits and pagination. Quarantine is read-only. Matching email, service and receipt date can flag legitimate repeat orders or miss a duplicate filed on a different day. Two tabs refreshing the same session at once can sign both out. Password recovery, automated notifications, holiday calendars and multi-tab refresh coordination are outside this version. My next step would be to test a daily follow-up slot for held orders with the operations lead.

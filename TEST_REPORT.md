@@ -1,8 +1,8 @@
 # Verification report · 30 December 2026
 
-Windows, Node 22.14.0, npm 11.2.0, native Prisma 6.19.0 with SQLite and installed Google Chrome. Codex executed these checks. The earlier Claude review used Linux with a substitute Prisma engine. Its results are separate from the results below.
+Windows, Node 22.14.0, npm 11.2.0, native Prisma 6.19.0 with SQLite and installed Google Chrome. Codex executed these checks.
 
-## Fresh local clone
+## Fresh local clone of the application
 
 Tested submission commit `b392e6938b2a094ec9b619c6ba26f55b46de6d05` from the GitHub-linked checkout with `git clone --no-local --single-branch`. The new clone started without dependencies or configuration and finished with a clean Git status. These results cover the local changes before publication. Subsequent documentation edits are separate from the tested code.
 
@@ -31,15 +31,11 @@ Before changing the implementation, the four focused API checks produced three f
 - **Possible duplicates.** [Backend cases](backend/src/app.spec.ts#L422-L489) advance PT-1007 alone, check PT-1008 stays at version zero and verify filtering, normalization and three near misses. [Chrome](e2e/portal.spec.cjs#L380) checks warnings on both staff entries and a private customer lookup.
 - **Sign-out.** [The API test](backend/src/app.spec.ts#L490) verifies cookie expiry, rejection of both access tokens after rotation and logout, failed refresh, repeat logout and a separate login that stays active. [Chrome](e2e/portal.spec.cjs#L412) simulates a network failure and confirms a successful retry, reload and Back leave staff content hidden.
 
-## Failures and corrective evidence
+## Failures and fixes
 
-- [Audit recovery](backend/src/app.spec.ts#L271-L297) now checks the stage, version and event count after a failed insert, a successful retry and a replay. The sequence was 503, 200, 409. The [three focused tests](EXPERIMENTS.md) passed after enabling local loopback connections. Lint and all 26 tests then passed with seed 217. This extends an existing test. The subsequent interface work also exercised conflict and recovery paths in Chrome.
-- A [compile-only check](EXPERIMENTS.md#checking-generated-prisma-types) verified which errors Prisma's generated types detect. It is separate from the Jest count.
-
-- The initial baseline passed 19 Jest and seven Chrome tests. After adding logout and promotion checks and shuffling with seed 217, four tests failed. Retired credentials were accepted twice. Two fixture checks observed a previous test’s edits. Checking the session family and creating a fresh SQLite database for every Jest case fixed all four failures.
-- After applying the review changes, a missing local Jest executable prevented startup. Reinstalling from the lockfile resolved it. The intermediate result was 24 Jest tests and eight Chrome tests.
-- The new late-status assertion initially received false for PT-1009. The fix uses the existing risk calculation. The Chrome test verifies that a subsequent on-time lookup clears the notice. The final import test checks that accepted references fit the public lookup contract.
-- The [post-build experiments](EXPERIMENTS.md) intentionally caused failures in a detached worktree. All temporary changes were restored. The calendar practice branch was tested separately and is excluded from this submission.
+- The [audit recovery test](backend/src/app.spec.ts#L271-L297) checks the stored state after a failed history insert, a retry and a replay. The corresponding responses are 503, 200 and 409. The [experiment notes](EXPERIMENTS.md) show why the HTTP status alone was insufficient.
+- Shuffling with seed 217 exposed tests inheriting changes to PT-1009. New authorization checks also found tokens still working after session changes. The fixes isolate each database and verify the session family on protected requests.
+- The customer status initially omitted the passed target. [The API test](backend/src/app.spec.ts#L390-L411) and [Chrome test](e2e/portal.spec.cjs#L285-L317) cover the late notice and its removal on a subsequent on-time lookup.
 
 ## What the tests exercise
 
@@ -48,13 +44,8 @@ Before changing the implementation, the four focused API checks produced three f
 - [Reliability tests](backend/src/reliability.spec.ts) cover empty data, failed reads, recovery, direct authorization, throttling and 40 synthetic open orders. The shuffled run measured p95 of 38.1 ms for orders and 15.7 ms for priorities over 30 samples per route. These figures are machine-specific.
 - [Browser tests](e2e/portal.spec.cjs) run against a temporary database and loopback servers. They exercise mobile tracking, staff sessions, filters, hold/resume, delivery cancellation and confirmation, history, employee creation and deactivation, quarantine, dropped responses and late messaging.
 
-## UI verification
+## Walkthrough and limits
 
-Each phase passed npm run lint and npm run test:browser, which runs npm run build for both workspaces before Playwright. The successive browser totals were 10, 11, 11, 11 and 13. The fifth UI phase passed all 13 in 17.2 seconds. The conflict test simulates an HTTP 409. The lost-response test lets the server commit, drops its reply and verifies a single event after reload.
+[PaperTrail-submission.mp4](PaperTrail-submission.mp4) contains 2,195 frames at 1920 × 1080 and 10 fps, with stereo AAC narration at 48 kHz. FFmpeg decoded both streams through 3:39.50 without errors. Screens sampled from the encoded video show the current order list, audit timeline, customer lookup, PT-1009 in tenth place, both possible duplicate warnings and the rollback test.
 
-A separate local Chrome inspection covered the order list, filtered list, priorities, held detail, customer result and sign-in at 360 and 1280 pixels. None exceeded the viewport width. The captioned demo records the earlier interface.
-
-## Inspection and limits
-
-Reviewed schema constraints, API field selection, the request path, history transaction and all 23 captured views of the new silent walkthrough. The MP4 decoded for 240 seconds. Browser interactions were automated. No independent applicant walkthrough, screen-reader audit, full keyboard traversal, Firefox/Safari run, multi-tab stress test, production HTTPS deployment or penetration test is claimed.
-
+A separate Chrome inspection covered the list, filtered list, priorities, held detail, customer result and sign-in at 360 and 1280 pixels. None exceeded the viewport width. The automated checks do not cover screen readers, all keyboard paths, Firefox or Safari, simultaneous tab refreshes, production HTTPS or penetration testing.

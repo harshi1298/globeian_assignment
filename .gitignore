@@ -22,3 +22,18 @@ playwright-report/
 /files.zip
 /.lab/
 /.clean-check/
+
+# Private planning, review, local exports and raw recordings
+/CODE_REVIEW.md
+/FINAL_EVALUATION.md
+/INTERVIEW_PREPARATION.md
+/implementation_plan.md
+/docs/implementation_plan.md
+/docs/REQUIREMENTS.md
+/docs/SYSTEM_DESIGN.md
+/docs/TECHNICAL_DECISIONS.md
+/docs/companyresearch.md
+/repomix-output.*
+/*.m4a
+/*.mp4
+!/PaperTrail-submission.mp4

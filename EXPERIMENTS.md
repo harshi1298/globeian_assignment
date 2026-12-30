@@ -1,6 +1,6 @@
 # Post-build experiments
 
-At the candidate’s request, Codex [recorded predictions](https://github.com/harshi1298/globeian_assignment/commit/1ecb49f), ran five isolated experiments and [recorded the outcomes](https://github.com/harshi1298/globeian_assignment/commit/c925b0d). The follow-up below runs on the submitted code without changing any application files.
+I asked Codex to test five assumptions after the build. Codex [recorded predictions](https://github.com/harshi1298/globeian_assignment/commit/1ecb49f), ran the experiments in isolation and [recorded the outcomes](https://github.com/harshi1298/globeian_assignment/commit/c925b0d). The follow-up below runs on the submitted code without changing any application files.
 
 ## Try it · Can the operator retry?
 
