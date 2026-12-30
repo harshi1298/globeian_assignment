@@ -58,8 +58,10 @@ After the fresh-clone run above, the following changes were made and re-verified
 
 - **Reserved late-hold slots.** [rank()](backend/src/priority.ts#L13-L57) reserves up to two slots for `ON_HOLD` orders with `risk === "LATE"`, always leaving at least one slot for movable work. [The added test](backend/src/app.spec.ts#L511-L558) covers 10 movable orders with 3 late holds (top 8 movable + 2 late holds; third late hold left out), `limit = 1`, `limit = 2`, and all-held inputs.
 - **Customer support contact.** [Tracking](backend/src/tracking.ts#L30) includes the made-up demo address `support@papertrail.test` for paused orders.
+- **Tracking normalization test.** [Added test](backend/src/app.spec.ts#L560-L565) verifies `/api/tracking` accepts a padded, mixed-case reference and email (catching removed normalization).
+- **Updated video narration.** [PaperTrail-submission.mp4](PaperTrail-submission.mp4) (`2,192` frames, `3:39.29`, `1920×1080`, `10 fps`, `AAC 48 kHz stereo`) was resynchronized to the new narration covering the reserved late-hold slots and `support@papertrail.test`.
 - **Documentation split.** Architecture, storage, environment/security, and REST API reference moved to [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Updated checks:**
-  - `npm test -w backend -- --randomize --seed=217`: **30/30** tests in 3 suites passed in `15.094 s` (40-row workload p95: `6.1 ms` orders, `6.0 ms` priorities).
+  - `npm test`: **31/31** tests in 3 suites passed (`21.977 s`). Prior shuffled run (`--randomize --seed=217`) passed **30/30** tests in `15.094 s`.
   - `npm run lint` and `npm run build`: both passed (Vite printed the same nonfatal third-party `"use client"` warnings).
-  - `npm run test:browser`: both workspace builds and all **15/15** headless Chrome tests passed in `31.8 s`.
+  - `npm run test:browser`: both workspace builds and all **15/15** headless Chrome tests passed in `33.7 s` (prior to the test-only addition and copy edit).

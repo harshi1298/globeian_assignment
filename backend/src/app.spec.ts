@@ -556,3 +556,10 @@ test("priorities reserve up to two slots for late holds while keeping at least o
     "PT-4003",
   ]);
 });
+
+test("lookup accepts a padded, mixed-case reference and email", async () => {
+  await http()
+    .post("/api/tracking")
+    .send({ reference: " pt-1003 ", email: " Mei.Tanaka@Example.COM " })
+    .expect(200);
+});

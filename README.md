@@ -2,7 +2,7 @@
 
 On 11 January 2027, four of the eleven open orders are late. One of them, **PT-1009**, is on hold without a recorded reason. PaperTrail shows the operations team what needs attention, what they can do next and what changed. Customers can check their own service target without seeing internal notes.
 
-**[Watch the narrated walkthrough (3:40)](https://cdn.jsdelivr.net/gh/harshi1298/globeian_assignment@a14e992/PaperTrail-submission.mp4)** · [MP4 file](PaperTrail-submission.mp4) · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
+**[Watch the narrated walkthrough (3:39)](https://cdn.jsdelivr.net/gh/harshi1298/globeian_assignment@a14e992/PaperTrail-submission.mp4)** · [MP4 file](PaperTrail-submission.mp4) · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
 
 ## Run locally
 
@@ -26,11 +26,11 @@ Setup generates a local secret, generates the Prisma client, deploys the committ
 
 | Start | What to look for |
 | --- | --- |
-| 0:00 | Filter the queue to see why PT-1009 is late while its workflow is paused. |
-| 1:02 | Advance, hold and resume PT-1003. The deadline stays fixed and all three events appear in history. |
-| 1:42 | Look up PT-1009 as a customer. The status explains the missed target without sharing the hold reason. |
-| 2:09 | See why PT-1009 ranks tenth and two similar orders keep separate references. |
-| 2:46 | Follow [the version check and transaction](backend/src/orders.ts#L68-L98). [Reproduce the rollback](EXPERIMENTS.md) when an audit insert fails. |
+| 0:16 | Filter the queue to see why PT-1009 is late while its workflow is paused. |
+| 0:55 | Advance, hold and resume PT-1003. The deadline stays fixed and all three events appear in history. |
+| 1:32 | Look up PT-1009 as a customer. The status explains the missed target without sharing the hold reason. |
+| 2:11 | See why PT-1009 ranks tenth, how two late-hold slots are reserved and why two similar orders keep separate references. |
+| 2:55 | Follow [the version check and transaction](backend/src/orders.ts#L68-L98). [Reproduce the rollback](EXPERIMENTS.md) when an audit insert fails. |
 
 ### First-run checks
 
@@ -81,7 +81,7 @@ The new failure case is a third late hold: even after reserving two slots, it is
 
 | Command | Observed result on Windows |
 | --- | --- |
-| npm test | 30 Jest and Supertest tests in three suites, including the full stage/action matrix, fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, reserved late-hold slots, rollback and simultaneous writes. |
+| npm test | 31 Jest and Supertest tests in three suites, including the full stage/action matrix, fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, reserved late-hold slots, tracking normalization, rollback and simultaneous writes. |
 | npm run test:browser | 15 Chrome flows covering duplicate warnings, sign-out recovery, mobile filters, keyboard access, delivery confirmation, privacy, retries, version conflicts and lost responses. Requires installed Google Chrome and free port 5188. |
 | npm run lint | Passed |
 | npm run build | Both TypeScript workspaces and the Vite bundle passed. Bundler warnings about ignored third-party use-client directives are nonfatal. |
@@ -107,6 +107,8 @@ NestJS, Prisma, date-fns and shadcn/ui were new to me. I was initially unsure ho
 
 The generated types rejected a query for `dueDate`, which [the calendar](backend/src/calendar.ts) computes at read time. They accepted a misspelled stage because it is stored as a string. That is why [import validation](backend/src/import.ts) and [workflow checks](backend/src/workflow.ts) still matter.
 
+**How I learned them.** I learned NestJS and Prisma by tracing small, real slices of this app and breaking one assumption at a time rather than reading docs end to end. Removing `exports: [Db]` showed how Nest module scoping interacts with `@Global()`, and running strict `tsc` checks against sample Prisma queries showed which mistakes the generated client catches versus what still needs runtime checks.
+
 ### Why I kept both orders
 
 PT-1007 and PT-1008 have the same email, service and receipt date. I chose to flag both for staff review and keep their references and histories separate. Merging them could lose a real application.
@@ -117,7 +119,7 @@ The [TypeScript check](EXPERIMENTS.md#one-customer-two-references) illustrates w
 
 I chose the stack and decided how to handle ambiguous orders. I used ChatGPT and Claude for research and planning. Codex helped write substantial portions of the code and tests, edit the documentation and prepare the video. It also ran the automated checks and [post-build experiments](EXPERIMENTS.md), including the TypeScript comparison above. Claude helped review and fix request parsing, login timing and delivery confirmation.
 
-I checked the requirements and design choices, including how to treat missing hold reasons and distinct references. The automated checks exposed a mistake in the AI-generated tests. Several cases shared a database, so one could resume PT-1009 before another checked its missing reason. Each test now gets [its own SQLite database](backend/src/test-app.ts). Repeating the same shuffle with seed 217 passed all 30 tests.
+I checked the requirements and design choices, including how to treat missing hold reasons and distinct references. The automated checks exposed a mistake in the AI-generated tests. Several cases shared a database, so one could resume PT-1009 before another checked its missing reason. Each test now gets [its own SQLite database](backend/src/test-app.ts). Repeating the same shuffle with seed 217 passed all 30 tests; a 31st test now covers padded, mixed-case tracking lookups.
 
 ## Limits and next steps
 
