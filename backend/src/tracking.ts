@@ -27,7 +27,7 @@ const status: Record<string, string> = {
   SUBMITTED: "Your application is with the issuing authority.",
   ISSUED: "Your document has been issued. Delivery is next.",
   DELIVERED: "Your document has been delivered.",
-  ON_HOLD: "Your order is paused. Please contact support for the next step.",
+  ON_HOLD: "Your order is paused. Please contact support@papertrail.test for the next step.",
 };
 const services: Record<string, string> = {
   POLICE_CERT: "Police certificate",

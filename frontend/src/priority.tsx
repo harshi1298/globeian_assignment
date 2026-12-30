@@ -21,8 +21,10 @@ export function Priorities() {
       <h1>Top priorities</h1>
       <p>
         Open orders that can move forward come first. Held orders follow, even
-        when late. Each group is sorted by the earlier of the service target and
-        the customer’s requested date.
+        when late. Up to two places in the list are reserved for late held
+        orders, while always leaving at least one place for movable work. Each
+        group is sorted by the earlier of the service target and the customer’s
+        requested date.
       </p>
       {!data ? (
         <Wait error={error} retry={refetch} />

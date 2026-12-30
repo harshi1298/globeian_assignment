@@ -507,3 +507,52 @@ test("sign-out revokes the rotated session, clears the cookie and leaves another
   const independent = await get("orders/PT-1006", "OPERATOR").expect(200);
   expect(independent.body.version).toBe(0);
 });
+
+test("priorities reserve up to two slots for late holds while keeping at least one movable", async () => {
+  const sample: ReturnType<typeof view>[] = (await get("orders").expect(200))
+    .body.orders;
+  const base = sample[0];
+  const make = (
+    reference: string,
+    stage: string,
+    dueDate: string,
+    risk: ReturnType<typeof view>["risk"],
+  ): ReturnType<typeof view> => ({
+    ...base,
+    reference,
+    stage,
+    dueDate,
+    neededBy: null,
+    stageSince: "2027-01-01",
+    heldFrom: stage === "ON_HOLD" ? "RECEIVED" : null,
+    holdReason: stage === "ON_HOLD" ? "Waiting on customer" : null,
+    risk,
+    dataQualityFlags: [],
+  });
+  const movable = Array.from({ length: 10 }, (_, i) =>
+    make(
+      `PT-30${String(i).padStart(2, "0")}`,
+      "SUBMITTED",
+      "2027-01-12",
+      "AT_RISK",
+    ),
+  );
+  const lateHolds = [
+    make("PT-4001", "ON_HOLD", "2027-01-05", "LATE"),
+    make("PT-4002", "ON_HOLD", "2027-01-06", "LATE"),
+    make("PT-4003", "ON_HOLD", "2027-01-07", "LATE"),
+  ];
+  const mixed = [...movable, ...lateHolds];
+  expect(rank(mixed).map((o) => o.reference)).toEqual([
+    ...movable.slice(0, 8).map((o) => o.reference),
+    "PT-4001",
+    "PT-4002",
+  ]);
+  expect(rank(mixed, 1).map((o) => o.reference)).toEqual(["PT-3000"]);
+  expect(rank(mixed, 2).map((o) => o.reference)).toEqual(["PT-3000", "PT-4001"]);
+  expect(rank(lateHolds, 10).map((o) => o.reference)).toEqual([
+    "PT-4001",
+    "PT-4002",
+    "PT-4003",
+  ]);
+});

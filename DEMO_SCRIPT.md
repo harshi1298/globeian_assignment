@@ -24,6 +24,8 @@ The lookup requires a matching reference and email. A customer sees the service,
 
 There are nine open orders we can move forward, so they come first. Within each group, the earlier customer or service date wins. PT-1009 is still late. Its hold puts it tenth. With ten unblocked orders it could disappear from this list, even if a call would resolve it. PT-1007 and PT-1008 both say “Possible duplicate.” A shared email, service and receipt date justify checking, but merging could lose a real order.
 
+> *Post-recording update:* Ranking was later changed to reserve up to two top-ten slots for late holds (always keeping at least one slot for movable work), so only a third late hold falls out of the list. Paused tracking replies also now show the demo address `support@papertrail.test`.
+
 ## 2:46–3:40 · Orders.change
 
 Imagine two operators both see version zero and click Advance. The server knows who each operator is from their session. It checks the version they saw and asks the workflow which move is legal. The database update also checks the version. Only one operator can advance the order. The other gets a conflict and needs to review the new state.
