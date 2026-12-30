@@ -2,7 +2,9 @@
 
 On 11 January 2027, four of the eleven open orders are late. One of them, **PT-1009**, is on hold without a recorded reason. PaperTrail shows the operations team what needs attention, what they can do next and what changed. Customers can check their own service target without seeing internal notes.
 
-**[Watch the narrated walkthrough (3:39)](https://cdn.jsdelivr.net/gh/harshi1298/globeian_assignment@b39865f/PaperTrail-submission.mp4)** · [MP4 file](PaperTrail-submission.mp4) · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
+**[Live demo](https://globeian-assignment.onrender.com/)** · **[Watch the narrated walkthrough (3:39)](https://cdn.jsdelivr.net/gh/harshi1298/globeian_assignment@b39865f/PaperTrail-submission.mp4)** · [MP4 file](PaperTrail-submission.mp4) · [Timed script](DEMO_SCRIPT.md) · [Part 2](#part-2) · [Learning and AI use](#learning-and-ai-disclosure) · [Test report](TEST_REPORT.md)
+
+> **Live demo note:** Hosted on Render, so the first load after idle may take a moment to wake and the SQLite database resets on restart (re-seeding [data/orders.json](data/orders.json)). On [Track an order](https://globeian-assignment.onrender.com/track), try `PT-1003` with `mei.tanaka@example.com` (or `PT-1009` with `owen.clarke@example.com` to see the paused/late message).
 
 ## Run locally
 
