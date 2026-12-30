@@ -1,5 +1,13 @@
 import { Actions } from "./actions";
-import { Badge, date, label, Order, useRead, Wait } from "./order-view";
+import {
+  Badge,
+  date,
+  label,
+  Order,
+  QualityFlags,
+  useRead,
+  Wait,
+} from "./order-view";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { Card } from "./card";
@@ -12,7 +20,6 @@ import {
   CircleAlert,
   Clock3,
   CirclePause,
-  TriangleAlert,
   PackageCheck,
   Search,
   X,
@@ -219,7 +226,10 @@ export function Dashboard() {
                       {o.reference}
                     </Link>
                   </td>
-                  <td>{o.customerName}</td>
+                  <td>
+                    {o.customerName}
+                    <QualityFlags flags={o.dataQualityFlags} />
+                  </td>
                   <td>{label(o.service)}</td>
                   <td>{label(o.stage)}</td>
                   <td>{date(o.dueDate)}</td>
@@ -314,13 +324,15 @@ export function Detail() {
             </div>
           ))}
         </dl>
+        {!!o.dataQualityFlags.length && (
+          <div>
+            <QualityFlags flags={o.dataQualityFlags} />
+          </div>
+        )}
         {o.heldFrom && (
-          <div className="flex items-start gap-3 p-3 rounded-lg bg-amber-50 text-amber-950 wrap-anywhere">
-            <TriangleAlert className="shrink-0" size={19} />
-            <div>
-              <strong>{o.holdReason || o.dataQualityFlags.join(", ")}</strong>
-              <div>The service deadline continues during this hold.</div>
-            </div>
+          <div className="rounded-lg bg-amber-50 p-3 text-amber-950 wrap-anywhere">
+            {o.holdReason && <strong>{o.holdReason}</strong>}
+            <div>The service deadline continues during this hold.</div>
           </div>
         )}
       </Card>

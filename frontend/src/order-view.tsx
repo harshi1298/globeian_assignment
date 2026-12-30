@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, message } from "./api";
 import { Button } from "./button";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, TriangleAlert } from "lucide-react";
 export type Order = {
   reference: string;
   customerName: string;
@@ -33,6 +33,18 @@ export const date = (s: string | null) =>
         timeZone: "UTC",
       })
     : "—";
+export function QualityFlags({ flags }: { flags: string[] }) {
+  return flags.map((flag) => (
+    <span
+      key={flag}
+      className="mt-1 flex w-fit items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-950"
+    >
+      <TriangleAlert size={15} className="shrink-0" />
+      {flag}
+    </span>
+  ));
+}
+
 export function Badge({ risk }: { risk: string }) {
   return <span className={"pill " + risk}>{label(risk)}</span>;
 }

@@ -1,3 +1,4 @@
+import type { Order, Prisma } from "@prisma/client";
 import { Action, transition } from "./workflow";
 import { IsInt, Min, Length, IsString } from "class-validator";
 import { Transform } from "class-transformer";
@@ -33,6 +34,27 @@ class Hold extends Change {
   @Length(1, 500)
   reason!: string;
 }
+// Email is normalized on import. A match is a review hint, never an identity.
+function matchFields({ email, service, receivedOn }: Order) {
+  return { email, service, receivedOn };
+}
+
+function staffView(order: Order, possibleDuplicate: boolean) {
+  const result = view(order);
+  if (possibleDuplicate) result.dataQualityFlags.push("Possible duplicate");
+  return result;
+}
+
+async function orderDetail(db: Prisma.TransactionClient, reference: string) {
+  const order = await db.order.findUnique({ where: { reference } });
+  if (!order) throw new NotFoundException();
+  const other = await db.order.findFirst({
+    where: { ...matchFields(order), id: { not: order.id } },
+    select: { id: true },
+  });
+  return staffView(order, !!other);
+}
+
 @Injectable()
 export class Orders {
   constructor(readonly db: Db) {}
@@ -71,13 +93,17 @@ export class Orders {
           orderVersion: o.version + 1,
         },
       });
-      return view(await tx.order.findUniqueOrThrow({ where: { id: o.id } }));
+      return orderDetail(tx, reference);
     });
   }
   async history(reference: string) {
-    await this.detail(reference);
+    const exists = await this.db.order.findUnique({
+      where: { reference },
+      select: { id: true },
+    });
+    if (!exists) throw new NotFoundException();
     return this.db.orderHistory.findMany({
-      where: { order: { reference } },
+      where: { orderId: exists.id },
       orderBy: { orderVersion: "desc" },
       select: {
         previousStage: true,
@@ -91,14 +117,19 @@ export class Orders {
     });
   }
   async all() {
-    return (
-      await this.db.order.findMany({ orderBy: { reference: "asc" } })
-    ).map(view);
+    // Count across the full import before filtering or limiting the queue.
+    const orders = await this.db.order.findMany({
+      orderBy: { reference: "asc" },
+    });
+    const counts = new Map<string, number>();
+    const groups = orders.map((order) => JSON.stringify(matchFields(order)));
+    for (const key of groups) counts.set(key, (counts.get(key) ?? 0) + 1);
+    return orders.map((order, i) =>
+      staffView(order, (counts.get(groups[i]) ?? 0) > 1),
+    );
   }
-  async detail(reference: string) {
-    const order = await this.db.order.findUnique({ where: { reference } });
-    if (!order) throw new NotFoundException("Order not found.");
-    return view(order);
+  detail(reference: string) {
+    return orderDetail(this.db, reference);
   }
   async list(filter: Filter) {
     const all = await this.all();

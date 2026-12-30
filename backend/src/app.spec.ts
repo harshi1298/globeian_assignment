@@ -182,23 +182,35 @@ test("global summary and intersected filters for staff", async () => {
   );
   await get("orders/PT-9999").expect(404);
 });
-test("official ranking and deterministic ties", async () => {
-  const orders = (await db.order.findMany()).map(view);
+test("ready work comes first, then held work, with deterministic ties", async () => {
+  const orders: ReturnType<typeof view>[] = (await get("orders").expect(200))
+    .body.orders;
   const queue = rank([...orders].reverse());
   expect(queue.map((o) => o.reference)).toEqual(
-    [9, 1, 12, 10, 2, 3, 7, 8, 11, 6].map((i) => "PT-" + (1000 + i)),
+    [1, 12, 10, 2, 3, 7, 8, 11, 6, 9].map((i) => "PT-" + (1000 + i)),
   );
-  expect(queue[8]).toMatchObject({
+  expect(queue[7]).toMatchObject({
     risk: "ON_TRACK",
     effectiveUrgencyDate: "2027-01-14",
   });
-  expect(queue[0].dataQualityFlags).toHaveLength(1);
+  expect(queue[9]).toMatchObject({
+    stage: "ON_HOLD",
+    risk: "LATE",
+    dataQualityFlags: ["Missing original hold reason"],
+  });
+  expect(
+    rank(orders.filter((o) => o.stage === "ON_HOLD")).map((o) => o.reference),
+  ).toEqual(["PT-1009", "PT-1004"]);
+  expect(rank(orders, 1)[0].reference).toBe("PT-1001");
   expect(rank(orders.filter((o) => o.stage === "DELIVERED"))).toEqual([]);
   expect(rank(orders.slice(0, 2))).toHaveLength(2);
   for (const role of Object.keys(tokens))
     expect((await get("priorities", role).expect(200)).body).toEqual(queue);
   await get("priorities?limit=11").expect(400);
   expect((await get("priorities?limit=2")).body).toHaveLength(2);
+  const resumed = await patch("1009", "resume", 0).expect(200);
+  expect(resumed.body.risk).toBe("LATE");
+  expect((await get("priorities?limit=1")).body[0].reference).toBe("PT-1009");
 });
 test("only sequential changes and valid resume", () => {
   for (const [i, stage] of stages.entries()) {
@@ -405,4 +417,93 @@ test("import never accepts a reference longer than public lookup supports", asyn
   );
   expect(await db.order.count()).toBe(12);
   expect(await db.importQuarantine.count()).toBe(1);
+});
+
+test("possible duplicates remain separate across filtered reads, changes and tracking", async () => {
+  const warning = "Possible duplicate";
+  const refs = ["PT-1007", "PT-1008"];
+  for (const url of ["orders", "priorities"]) {
+    const { body } = await get(url).expect(200);
+    const orders: ReturnType<typeof view>[] = body.orders ?? body;
+    expect(
+      orders
+        .filter((o) => o.dataQualityFlags.includes(warning))
+        .map((o) => o.reference),
+    ).toEqual(refs);
+  }
+  const changed = await patch("1007", "advance", 0).expect(200);
+  expect(changed.body.dataQualityFlags).toContain(warning);
+  const filtered = await get("orders?stage=RECEIVED").expect(200);
+  expect(filtered.body.orders).toContainEqual(
+    expect.objectContaining({
+      reference: "PT-1008",
+      dataQualityFlags: [warning],
+    }),
+  );
+  for (const [i, reference] of refs.entries()) {
+    const { body } = await get("orders/" + reference).expect(200);
+    expect(body).toMatchObject({
+      reference,
+      version: i === 0 ? 1 : 0,
+      dataQualityFlags: [warning],
+    });
+    expect(body).not.toHaveProperty("email");
+    const tracking = await http()
+      .post("/api/tracking")
+      .send({ reference, email: rows[6].email })
+      .expect(200);
+    expect(tracking.body.reference).toBe(reference);
+    expect(tracking.body).not.toHaveProperty("dataQualityFlags");
+    expect(tracking.body.status).not.toContain(warning);
+  }
+});
+
+test("duplicate detection uses normalized email, receipt date and service together", async () => {
+  const source = rows[0];
+  await ingest(
+    db,
+    [
+      { ...source, reference: "PT-2001", email: "other@example.com" },
+      { ...source, reference: "PT-2002", service: "APOSTILLE" },
+      { ...source, reference: "PT-2003", receivedOn: "2026-12-23" },
+    ],
+    "different",
+  );
+  expect((await get("orders/PT-1001")).body.dataQualityFlags).toEqual([]);
+  await ingest(
+    db,
+    [
+      {
+        ...source,
+        reference: "PT-2004",
+        email: " " + source.email.toUpperCase() + " ",
+      },
+    ],
+    "matching",
+  );
+  expect((await get("orders/PT-1001")).body.dataQualityFlags).toEqual([
+    "Possible duplicate",
+  ]);
+  expect(await db.order.count()).toBe(16);
+});
+
+test("sign-out revokes the rotated session, clears the cookie and leaves another login active", async () => {
+  const first = await sign("OPERATOR").expect(200);
+  const rotated = await auth("refresh", cookieOf(first)).expect(200);
+  const sessionCookie = cookieOf(rotated);
+  const logout = await auth("logout", sessionCookie).expect(204);
+  expect(logout.headers["set-cookie"][0]).toMatch(
+    /^refresh=;.*Path=\/api\/auth;.*Expires=Thu, 01 Jan 1970/,
+  );
+  for (const response of [first, rotated]) {
+    await http()
+      .patch("/api/orders/PT-1006/advance")
+      .set("Authorization", "Bearer " + response.body.accessToken)
+      .send({ expectedVersion: 0 })
+      .expect(401);
+  }
+  await auth("refresh", sessionCookie).expect(401);
+  await auth("logout", sessionCookie).expect(204);
+  const independent = await get("orders/PT-1006", "OPERATOR").expect(200);
+  expect(independent.body.version).toBe(0);
 });

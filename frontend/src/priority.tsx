@@ -1,6 +1,14 @@
 import { Link } from "react-router-dom";
-import { Badge, date, label, Order, useRead, Wait } from "./order-view";
-import { ChevronRight, CirclePause, TriangleAlert } from "lucide-react";
+import {
+  Badge,
+  date,
+  label,
+  Order,
+  QualityFlags,
+  useRead,
+  Wait,
+} from "./order-view";
+import { ChevronRight, CirclePause } from "lucide-react";
 type PickOrder = Order & {
   effectiveUrgencyDate: string;
   reason: string;
@@ -12,8 +20,9 @@ export function Priorities() {
     <>
       <h1>Top priorities</h1>
       <p>
-        Ranked by the earlier of the service target and the customer’s requested
-        date. Check blockers before starting.
+        Open orders that can move forward come first. Held orders follow, even
+        when late. Each group is sorted by the earlier of the service target and
+        the customer’s requested date.
       </p>
       {!data ? (
         <Wait error={error} retry={refetch} />
@@ -73,14 +82,7 @@ export function Priorities() {
                       <dd className="mr-0">{date(o.stageSince)}</dd>
                     </dl>
                   </div>
-                  {o.dataQualityFlags.map((flag) => (
-                    <div
-                      key={flag}
-                      className="mt-3 flex gap-2 w-fit items-center rounded-md bg-amber-50 p-2 text-sm font-semibold text-amber-950"
-                    >
-                      <TriangleAlert size={17} className="shrink-0" /> {flag}
-                    </div>
-                  ))}
+                  <QualityFlags flags={o.dataQualityFlags} />
                 </div>
                 <ChevronRight className="self-center text-primary" size={19} />
               </Link>

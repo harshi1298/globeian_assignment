@@ -23,6 +23,9 @@ export function rank(orders: ReturnType<typeof view>[], limit = 10) {
       };
     })
     .sort((a, b) => {
+      const group =
+        Number(a.stage === "ON_HOLD") - Number(b.stage === "ON_HOLD");
+      if (group !== 0) return group;
       for (const k of [
         "effectiveUrgencyDate",
         "dueDate",

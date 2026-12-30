@@ -125,28 +125,31 @@ test("risk buttons, search and sorting keep order results understandable on mobi
   ).toBeLessThanOrEqual(360);
 });
 
-test("priority links explain the first blocker and open from the keyboard", async ({
+test("priority links put ready work first and keep the last blocker keyboard accessible", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await login(page, "viewer");
   await page.getByRole("link", { name: "Priorities" }).click();
-  const top = page.getByRole("link", { name: /#1 PT-1009/ });
-  await expect(top).toContainText("Investigate blocker");
-  await expect(top).toContainText("Service target first");
-  await expect(top).toContainText("On hold");
-  await expect(top).toContainText("Missing original hold reason");
+  await expect(page.getByRole("link", { name: /#1 PT-1001/ })).toContainText(
+    "Follow up with authority",
+  );
+  const blocker = page.getByRole("link", { name: /#10 PT-1009/ });
+  await expect(blocker).toContainText("Investigate blocker");
+  await expect(blocker).toContainText("Service target first");
+  await expect(blocker).toContainText("On hold");
+  await expect(blocker).toContainText("Missing original hold reason");
   await expect(page.getByRole("link", { name: /PT-1011/ })).toContainText(
     "Earlier customer deadline",
   );
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);
-  await top.focus();
+  await blocker.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/orders\/PT-1009$/);
   await page.goBack();
-  await top.getByText("Investigate blocker").click();
+  await blocker.getByText("Investigate blocker").click();
   await expect(page).toHaveURL(/orders\/PT-1009$/);
 });
 
@@ -372,4 +375,62 @@ test("a version conflict asks the operator to review the order without retrying 
   await expect(page.getByText("No changes since import.")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(attempts).toBe(1);
+});
+
+test("both possible duplicates stay accessible and the customer never sees the warning", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await login(page, "operator");
+  const flags = page.getByText("Possible duplicate", { exact: true });
+  await expect(flags).toHaveCount(2);
+  for (const ref of ["PT-1007", "PT-1008"]) {
+    await expect(page.getByRole("row").filter({ hasText: ref })).toContainText(
+      "Possible duplicate",
+    );
+  }
+  await page.getByText("PT-1007").click();
+  await expect(flags).toBeVisible();
+  await page.getByRole("link", { name: "Priorities" }).click();
+  for (const ref of ["PT-1007", "PT-1008"]) {
+    await expect(
+      page.getByRole("link", { name: new RegExp(ref) }),
+    ).toContainText("Possible duplicate");
+  }
+  await page.getByRole("link", { name: /PT-1008/ }).click();
+  await expect(flags).toBeVisible();
+  await page.getByRole("link", { name: "Track an order" }).click();
+  await page.getByLabel("Order reference").fill("PT-1008");
+  await page.getByLabel("Email address").fill("priya.nair@example.com");
+  await page.getByText("Check status").click();
+  await expect(page.getByRole("status")).toContainText("PT-1008");
+  await expect(page.getByRole("status")).not.toContainText(
+    /duplicate|PT-1007/i,
+  );
+});
+
+test("failed sign-out offers retry and success stays signed out after reload and Back", async ({
+  page,
+}) => {
+  await login(page, "admin");
+  await page.getByRole("link", { name: "Employees" }).click();
+  await expect(page.getByText("Create employee")).toBeVisible();
+  await page.route(
+    "**/api/auth/logout",
+    (route) => route.abort("connectionfailed"),
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("alert")).toContainText("Sign out failed");
+  await page.getByRole("button", { name: "Retry sign out" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Staff sign in" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Staff" })).toHaveCount(0);
+  await expect(page.locator("tbody tr")).toHaveCount(0);
 });
