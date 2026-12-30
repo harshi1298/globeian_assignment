@@ -58,7 +58,7 @@ async function login(page, role) {
 test("mobile customer tracking clears private results on a mismatch", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(origin + "/track");
   await page.getByLabel("Order reference").fill("PT-1003");
   await page.getByLabel("Email address").fill("mei.tanaka@example.com");
@@ -285,11 +285,24 @@ test("late customer notice is removed on a subsequent on-time lookup", async ({
     await page.getByText("Check status").click();
     await expect(page.getByRole("status")).toContainText(ref);
   };
+  const status = page.getByRole("status");
+  await lookup("PT-1004", "lucas.pereira@example.com");
+  await expect(status).toContainText("Current status");
+  await expect(status).toContainText("Your order is paused");
+  await expect(status).not.toContainText(
+    /Passport scan unreadable|OPERATOR|Change history|On track|At risk/i,
+  );
+  await lookup("PT-1005", "sara.haddad@example.com");
+  await expect(status).toContainText("delivered");
+  await expect(status.getByText("Service target")).toHaveCount(0);
   await lookup("PT-1009", "owen.clarke@example.com");
   await expect(page.getByRole("status")).toContainText(
     "The target date has passed.",
   );
   await expect(page.getByRole("status")).toContainText("6 Jan 2027");
+  await expect(status).not.toContainText(
+    /Missing original hold reason|\blate\b/i,
+  );
   await lookup("PT-1002", "daniel.okoro@example.com");
   await expect(page.getByRole("status")).not.toContainText(
     "The target date has passed.",
