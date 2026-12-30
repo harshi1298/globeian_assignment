@@ -2,7 +2,9 @@
 
 PaperTrail helps document-service staff decide what to work on today. Staff can see service deadlines, prioritize ten open orders and change stages with an audit trail. Customers get a separate status lookup without staff notes or internal risk scores.
 
-[Watch the captioned walkthrough](PaperTrail-demo.mp4) (3 minutes 20 seconds). It is a silent, captioned slideshow of screenshots from an isolated Chrome run, with code slides near the end. It predates the latest tests and fixes, so the test counts on its final slide are out of date.
+[Watch the four-minute walkthrough](PaperTrail-demo.mp4) · [Timed script](DEMO_SCRIPT.md) · [Experiment notes](EXPERIMENTS.md) · [Test report](TEST_REPORT.md)
+
+The silent video uses captioned captures from the working application. The order-change transaction walkthrough starts at 3:00.
 
 ## Run locally
 
@@ -121,13 +123,13 @@ A held order may deserve follow-up, so it stays eligible. This can produce a bad
 
 | Command | Observed result on Windows |
 | --- | --- |
-| npm test | 24 Jest and Supertest tests in three suites, including the full stage/action matrix, fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
-| npm run test:browser | Eight browser flows, including delivery confirmation, empty states, network recovery and a lost response after commit. Requires installed Google Chrome and free port 5188. |
+| npm test | 26 Jest and Supertest tests in three suites, including the full stage/action matrix, fixture dates, calendar boundaries, privacy, RBAC, replay, employee lifecycle, invalid actions, ties, rollback and simultaneous writes. |
+| npm run test:browser | Nine browser flows, including late notices, delivery confirmation, empty states, network recovery and a lost response after commit. Requires installed Google Chrome and free port 5188. |
 | npm run lint | Passed |
 | npm run build | Both TypeScript workspaces and the Vite bundle passed. Bundler warnings about ignored third-party use-client directives are nonfatal. |
 | npm audit | Zero reported vulnerabilities at verification. Root overrides pin patched deepmerge-ts and effect versions for Prisma configuration. |
 
-The latest run of these commands after the review fixes was on Linux with a substitute Prisma engine; see [TEST_REPORT.md](TEST_REPORT.md). Both suites migrate disposable SQLite databases and remove them after testing. The browser suite uses headless Chrome, an ephemeral API port and its own generated employee passwords. The calendar was checked in India and America/Los_Angeles and with a changed reference date. The three startup commands also passed from a clean project copy.
+The final review ran on Windows with the native Prisma engine. See [the test report](TEST_REPORT.md). Both suites migrate disposable SQLite databases and remove them after testing. The browser suite uses headless Chrome, an ephemeral API port and its own generated employee passwords. The calendar was checked in India and America/Los_Angeles and with a changed reference date. The three startup commands also passed from a clean project copy.
 
 ### Phase 7 reliability and performance
 
@@ -139,27 +141,37 @@ The performance test in npm test creates 40 synthetic open orders in a disposabl
 
 | Endpoint | Median | 95th percentile | Eight concurrent reads, total |
 | --- | ---: | ---: | ---: |
-| GET /api/orders | 12.8 ms | 20.6 ms | 84.4 ms |
-| GET /api/priorities | 16.7 ms | 26.5 ms | 113.5 ms |
+| GET /api/orders | 9.1 ms | 13.0 ms | 35.6 ms |
+| GET /api/priorities | 9.6 ms | 11.9 ms | 41.0 ms |
 
 These are local Windows observations from one run. The test flags a p95 of at least one second or a burst lasting five seconds. The API calculates the common two-working-day horizon once per configured date and counts statuses during filtering. This benchmark covers the assignment workload. It does not predict sustained production capacity. The security checks are targeted regression tests.
 
 ## Learning and AI disclosure
 
-NestJS, Prisma, shadcn/ui and date-fns were new to me. NestJS and Prisma were my main learning priorities. I reviewed the requirements, compared technical approaches and confirmed 25 design decisions. AI assisted with company research, requirements analysis, technical comparisons, design and planning. Codex implemented the application, generated tests and documentation, ran verification and prepared the local visual walkthrough.
+I reviewed the requirements, compared technical approaches and confirmed 25 design decisions, including the distinction between customer urgency and service risk. NestJS, Prisma, date-fns and shadcn/ui were new to me. I focused on NestJS and Prisma.
 
-One correction during implementation involved Windows test cleanup. The first version tried to remove the temporary SQLite file while Nest still held a connection. Closing the Nest application and disconnecting Prisma before removing the temporary directory fixed the failure.
+Codex implemented most of the app and tests, including the late-order message, and prepared the captioned walkthrough. Claude reviewed the code and supplied fixes for request-body errors, login timing and delivery confirmation. AI also assisted with business research, planning, technical comparisons and documentation. The short intervals between commits reflect AI-assisted development. The submission history excludes private working documents.
 
-A later AI review (Claude) found that an oversized request body returned 503, that login response time revealed which emails had accounts, and that this README still said logged-out tokens stayed valid. All three were corrected and are recorded in [CODE_REVIEW.md](CODE_REVIEW.md).
+### What the post-build experiments showed
 
-**[TO FILL IN BY HARSHIT BEFORE SUBMITTING]**
+Codex ran the following experiments after implementation at my request. The results describe the checks performed on this project. They do not establish independent authorship.
 
-- How I learned NestJS, Prisma, shadcn/ui and date-fns:
-- One thing that confused me:
-- What I personally checked in the AI's output:
-- One thing the AI got wrong or I changed (confirm or replace the examples above):
-- Total time spent:
+**NestJS** — The API uses validation pipes for request shape and guards for permissions. Removing the whitelist settings was expected to let extra fields through. Three tests saw 200 instead of 400.  
+The confusing distinction was between authenticating a person and authorizing a change. Removing just the method restriction still rejected anonymous requests, but a signed-in viewer could advance an order. The class guard accepts all three roles.
+
+**Prisma** — Order changes and audit inserts share one transaction. Moving the insert outside it was expected to leave a partial update if history failed.  
+The forced failure left version 1 instead of 0. A version check prevents stale writes. The transaction prevents partial writes.
+
+**date-fns** — The service clock counts weekdays after receipt. Friday, Saturday and Sunday receipts were all expected to start on Monday.  
+For 8–10 January, all three reached day one on 11 January and day three on 13 January. This also explains the Saturday fixture.
+
+**shadcn/ui** — The local Button component owns the default variant. Changing it was expected to affect presentation alone.  
+Chrome measured a change from teal to purple. The same lookup passed before and after. All temporary edits were restored.
+
+One correction to the AI output was test isolation. The tests passed in their original order, but a shuffled run showed that one case could resume a held order before another checked its original missing reason. Each Jest case now gets its own database.
+
+**Time estimate.** The implementation and first verification occupied roughly 45 minutes of tool-assisted session time, followed by separate review and experiment sessions. This excludes earlier research and the candidate’s individual preparation, which were not timed.
 
 ## Limits and next steps
 
-This is a local assignment demo with fictional records. SQLite and in-process rate limits suit one instance. A larger deployment would need managed secrets, HTTPS, durable backups, a retention policy for quarantine data, shared rate limits and pagination. Quarantine is read-only. Possible duplicates are not flagged in the app. Two tabs refreshing the same session at once can sign both out. Password recovery, automated notifications, holiday calendars and multi-tab refresh coordination are outside this version. No public deployment or submission is implied.
+This is a local assignment demo with fictional records. SQLite and in-process rate limits suit one instance. A larger deployment would need managed secrets, HTTPS, durable backups, a retention policy for quarantine data, shared rate limits and pagination. Quarantine is read-only. Possible duplicates are not flagged in the app. Two tabs refreshing the same session at once can sign both out. Password recovery, automated notifications, holiday calendars and multi-tab refresh coordination are outside this version. The server runs locally. The holiday exercise stays on a separate practice branch.

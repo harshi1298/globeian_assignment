@@ -1,31 +1,37 @@
-# Test report (30 December 2026)
+# Verification report · 30 December 2026
 
-## Environment, read this first
-Linux, Node 22.24.0, npm 10.9.9, Chromium 159. The sandbox could not download Prisma's native engines. Tests ran in a throwaway copy using **Prisma 6.19.0's WASM query compiler with the better-sqlite3 driver adapter**. Those changes are not in the repository. Schema, queries and application code are the same, but **rerun `npm test` and `npm run test:browser` on your own machine before submitting**.
+Windows, Node 22.14.0, npm 11.2.0, native Prisma 6.19.0 with SQLite and installed Google Chrome. Codex executed these checks. The earlier Claude review used Linux with a substitute Prisma engine. Its results are separate from the results below.
 
-`npm run setup` could not run here (`prisma generate` / `migrate deploy` need the native engines). The migration SQL was applied directly and `src/seed.ts` was run.
+## Commands and outcomes
 
-## Results
+| Check | Result |
+| --- | --- |
+| npm ci | Installed from the lockfile. npm reported deprecation notices for inflight, glob and ESLint 9. |
+| npm run setup | Client generated, migration deployed, 12 orders, 11 open, 4 late, 4 at risk, 3 on track, 1 completed, 0 quarantined. |
+| npm test -w backend -- --randomize --seed=217 --coverage | All 26 tests in three suites passed in shuffled order. |
+| npm run lint | ESLint passed for both source folders. |
+| tsc -p backend --noEmit --noUnusedLocals --noUnusedParameters | Passed with the workspace TypeScript compiler. |
+| tsc -p frontend --noEmit --noUnusedLocals --noUnusedParameters | Passed with the workspace TypeScript compiler. |
+| npm run test:browser | Both workspace builds passed, then all nine headless Chrome tests passed. Vite ignored third-party use-client directives. The runner also reported a nonfatal colour environment warning. |
+| npm audit | Zero known dependency vulnerabilities at the time of the check. |
 
-| Command | Before fixes | After fixes |
-|---|---|---|
-| `npm ci` | succeeded, 0 vulnerabilities | lockfile unchanged |
-| `npm test` | 21/21 | 24/24, 3 suites |
-| Browser suite (`playwright test` with a local Chromium path) | 7/7 | 8/8 |
-| `npm run lint` | passed (apart from the harness's own `require`) | same |
-| `npm run build` | passed; third-party "use client" warnings | same |
-| `npm audit` | 0 vulnerabilities | not changed by the fixes |
+Jest measured **95.80% statements, 87.84% branches, 98.57% functions and 96.92% lines** across the backend files loaded by the tests. This includes the test helper and excludes the startup and seed entry points. There is no frontend coverage percentage.
 
-Coverage was not measured.
+## Failures and corrective evidence
 
-## Added tests
-- Every stage × action pair in the transition function.
-- API rejects holding a delivered order (409) and a blank or missing reason (400), with no write.
-- Malformed JSON gives 400 and an oversized body 413.
-- Browser: dismissing the delivery confirmation changes nothing; accepting delivers.
+- The initial baseline passed 19 Jest and seven Chrome tests. After adding logout and promotion checks and shuffling with seed 217, four tests failed. Retired credentials were accepted twice. Two fixture checks observed a previous test’s edits. Checking the session family and creating a fresh SQLite database for every Jest case fixed all four failures.
+- After applying the review changes, a missing local Jest executable prevented startup. Reinstalling from the lockfile resolved it. The intermediate result was 24 Jest tests and eight Chrome tests.
+- The new late-status assertion initially received false for PT-1009. The fix uses the existing risk calculation. The Chrome test verifies that a subsequent on-time lookup clears the notice. The final import test checks that accepted references fit the public lookup contract.
+- The [post-build experiments](EXPERIMENTS.md) intentionally caused failures in a detached worktree. All temporary changes were restored. The calendar practice branch was tested separately and is excluded from this submission.
 
-## Manual probes
-Oversized body (503 before, 413 after), login timing (about 4 ms vs 340 ms before; 332–390 ms for both after), ten concurrent advances, mutual admin deactivation, late-order customer response, calendar brute force, seed twice.
+## What the tests exercise
 
-## Not tested
-Windows after these fixes, native Prisma engine, the three setup commands from a fresh clone after these fixes, Firefox/Safari, screen reader or full keyboard pass, two-tab refresh, deployment over HTTPS, login timing in CI.
+- [Business and API tests](backend/src/app.spec.ts) check all fixture deadlines, email normalization, role access, revocation, the exact top ten, duplicate changes, rollback, actor snapshots, preservation of changes on reimport and quarantine.
+- [Workflow and parser tests](backend/src/workflow.spec.ts) exercise every stage/action pair, invalid holds, malformed JSON and oversized bodies.
+- [Reliability tests](backend/src/reliability.spec.ts) cover empty data, failed reads, recovery, direct authorization, throttling and 40 synthetic open orders. The shuffled run measured p95 of 13.0 ms for orders and 11.9 ms for priorities over 30 samples per route. These figures are machine-specific.
+- [Browser tests](e2e/portal.spec.cjs) run against a temporary database and loopback servers. They exercise mobile tracking, staff sessions, filters, hold/resume, delivery cancellation and confirmation, history, employee creation and deactivation, quarantine, dropped responses and late messaging.
+
+## Inspection and limits
+
+Reviewed schema constraints, API field selection, the request path, history transaction and all 23 captured views of the new silent walkthrough. The MP4 decoded for 240 seconds. Browser interactions were automated. No independent applicant walkthrough, screen-reader audit, full keyboard traversal, Firefox/Safari run, multi-tab stress test, production HTTPS deployment or penetration test is claimed.
+
